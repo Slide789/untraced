@@ -1,0 +1,299 @@
+# untraced – code and architecture
+
+This document explains how untraced is built and why. It is written so you
+can walk someone through the code, for example in a job interview: start with
+the one-minute summary, then go as deep as the conversation goes.
+
+## The one-minute summary
+
+untraced is a static web app (HTML, CSS, JavaScript modules, no framework, no
+build step) that converts and cleans images entirely in the browser.
+
+- The **main thread** only does UI work: it renders the list of images, the
+  settings and the dialogs.
+- The heavy lifting runs in a **pool of Web Workers**: decoding, resizing,
+  encoding. That keeps the page responsive even with 50 photos in the queue.
+- **Codecs are WebAssembly** (MozJPEG, OxiPNG, libwebp, libavif, libheif),
+  loaded lazily the first time a format is needed.
+- **Privacy is structural, not a promise**: images are decoded to raw pixels
+  and encoded again, so metadata cannot survive by accident. A Content
+  Security Policy forbids network requests to other servers, and a test checks
+  that none happen.
+- The binary formats that are simple enough (ZIP, PDF, ICO, BMP, the EXIF date
+  block) are written by small, unit-tested modules of its own.
+
+## Folder structure
+
+```
+app/                        the website, deployed as-is to GitHub Pages
+  index.html                markup with data-i18n attributes, CSP meta tag
+  css/app.css               the whole design system ("Spurensicherung")
+  js/
+    main.js                 entry point: state, wiring, conversion queue
+    i18n.js, locales/       English/German strings, language detection
+    settings-store.js       default settings, persistence, worker options
+    pool.js                 worker pool with a FIFO job queue
+    sources.js              prepares input files (HEIC worker, SVG rendering)
+    exporter.js             file names, downloads, ZIP, combined PDF, clipboard
+    ui/                     settings panel, exhibit list, compare dialog, input
+    core/                   pure logic, no DOM: runs in browser, worker and Node
+      formats.js            output formats, type sniffing by magic bytes
+      sizing.js             output dimensions, upscale limits
+      target-size.js        binary search for a file size limit
+      metadata.js           strip and write metadata (JPEG/PNG/WebP)
+      heif.js               find EXIF/XMP inside HEIC files
+      traces.js             turn metadata into user-facing "traces"
+      zip.js, pdf.js, ico.js, bmp.js, crc32.js, bytes.js, rename.js, presets.js
+    worker/
+      process.worker.js     the image worker: inspect, preview, process
+      decode.js, encode.js  format-specific decoding/encoding
+      raster.js             pixel helpers: orientation, resize, flatten
+      metadata-read.js      reads traces with exifr
+      heic.worker.js        classic worker that loads libheif (LGPL)
+  vendor/                   third-party code, copied by scripts/vendor.mjs
+  sw.js, precache-manifest.js, manifest.webmanifest   PWA
+scripts/                    vendoring, precache list, dev server, fixtures
+tests/unit/                 Node test runner, for everything in core/
+tests/e2e/                  Playwright tests in Chromium
+```
+
+The split between `core/` and the rest is the most important design rule:
+everything in `core/` is plain functions on `Uint8Array`s and numbers. That
+makes it testable in Node without a browser and reusable in the worker and on
+the main thread.
+
+## What happens to one image
+
+1. **Adding** (`main.js → addFiles`). The first 1 KB of the file is read and
+   `sniffType` (`core/formats.js`) looks at the magic bytes. File extensions
+   and MIME types are not trusted: phones happily save HEIC files as `.jpg`.
+2. **Inspecting** (`worker inspect`). The worker reads the metadata
+   (`metadata-read.js` with exifr) and turns it into traces (`core/traces.js`):
+   location, camera, date, software, other. It also decodes the image once to
+   get the real, oriented dimensions and a thumbnail.
+3. **Converting** (`worker process`), in this order:
+   decode → (v1.1: edits) → resize → (v1.1: watermark) → fill transparency →
+   encode (with target size search) → strip metadata → optionally write date.
+4. **Result**. The bytes are transferred (not copied) back to the main thread,
+   wrapped in a `Blob` and shown with before/after numbers. The trace list is
+   struck through, one trace after another, and the summary appears.
+
+### Why decode → encode removes all metadata
+
+Encoders like MozJPEG take raw pixels (`ImageData`) and produce a file from
+scratch, so there is simply no path for the original EXIF/XMP/IPTC blocks into
+the output. As defence in depth, `stripMetadata` then parses the output and
+drops every segment that is not needed to display the image:
+
+- **JPEG**: walks the marker segments up to the scan data and drops APP1–APP15
+  (EXIF, XMP, ICC, Photoshop/IPTC) and COM; a plain JFIF APP0 is kept.
+- **PNG**: keeps a whitelist of chunks (`IHDR`, `PLTE`, `tRNS`, `IDAT`, `IEND`
+  and a few colour chunks) and drops text, time, EXIF and ICC chunks.
+- **WebP**: rebuilds the RIFF container without `EXIF`, `XMP ` and `ICCP`
+  chunks and clears their flags in the `VP8X` header.
+
+### Writing back only the capture date
+
+`buildDateExif` (`core/metadata.js`) writes a minimal TIFF structure by hand:
+a header (`MM`, 42, offset), IFD0 with `DateTime` and a pointer to the Exif
+IFD, and the Exif IFD with `DateTimeOriginal`, `DateTimeDigitized` and,
+if known, `OffsetTimeOriginal`. Each IFD entry is 12 bytes (tag, type, count,
+value or offset); strings longer than 4 bytes go into a data area after the
+IFD. That block is then placed:
+
+- in **JPEG** as an APP1 segment (`Exif\0\0` + TIFF) right after SOI/JFIF,
+- in **PNG** as an `eXIf` chunk right after `IHDR` (with its CRC-32),
+- in **WebP** as an `EXIF` chunk; a simple `VP8 `/`VP8L` file is first
+  converted to the extended format by adding a `VP8X` header with the canvas
+  size read from the bitstream and the EXIF flag set.
+
+The unit tests write the date and read it back with exifr, and check that the
+GPS block is gone.
+
+### Orientation
+
+Phones store photos sideways and add an EXIF orientation tag. If that tag is
+removed but the pixels are not rotated, the photo ends up lying on its side.
+untraced decodes with `createImageBitmap(blob, { imageOrientation: 'from-image' })`,
+which applies the rotation for JPEG; TIFF does not get that treatment from
+UTIF.js, so `raster.orient` applies the eight EXIF transformations with canvas
+matrices. HEIC rotation (`irot`/`imir` boxes) is applied by libheif. An
+end-to-end test checks that a 160×120 photo with orientation 6 comes out as
+120×160.
+
+## Interesting pieces of code
+
+### Target file size: binary search (`core/target-size.js`)
+
+File size grows almost monotonically with the quality setting, so the highest
+quality that still fits can be found with a binary search over 10–95: about
+seven encodes instead of 85. The top quality is tried first, because many
+images already fit.
+
+If even quality 10 is too big, the image has to get smaller. File size scales
+roughly with the number of pixels, so the next scale factor is estimated as
+`scale × sqrt(target / size) × 0.95` and the search runs again, up to eight
+rounds. Lossless formats skip the quality search and only scale. If the target
+is impossible, the smallest result is returned with `reached: false`, and the UI
+says so instead of failing.
+
+The search takes the encoder as a function parameter, so the tests use a fake
+encoder (`size = quality × scale²`) and run in milliseconds.
+
+### HEIC metadata (`core/heif.js`)
+
+HEIC is an ISO base media file: nested boxes. EXIF lives in an *item*:
+`iinf` says which item ID has type `Exif`, `iloc` says at which offset and
+length its bytes are. While testing with a generated HEIC file, exifr found no
+EXIF data at all. The reason: `iloc` entries can have a `base_offset` that has
+to be added to each extent offset, and exifr ignores it. libheif-based
+encoders use it. So untraced reads `iinf`/`iloc` itself (about 150 lines,
+handling box versions 0–2 and 4/8-byte fields), extracts the TIFF bytes and
+hands only those to exifr. That is the kind of bug you only find with a real
+test file, which is why the fixtures include a HEIC with GPS data.
+
+### ZIP without compression (`core/zip.js`)
+
+A ZIP file is: for each file a local header + data, then a central directory
+that repeats the headers with offsets, then an end record. untraced uses the
+"stored" method (no compression), because JPEG/PNG/WebP are already
+compressed; deflating them again costs time and saves almost nothing. File
+names are UTF-8 (flag bit 11), dates use the MS-DOS format, and every entry
+has a CRC-32 (`core/crc32.js`, table-based). The unit test extracts the
+archive with an independent library (fflate).
+
+### PDF from JPEGs (`core/pdf.js`)
+
+PDF can embed a JPEG unchanged with `/Filter /DCTDecode`, so a valid PDF
+needs no compression code at all: catalog, page tree, and per image a page,
+a tiny content stream (`q w 0 0 h 0 0 cm /Im0 Do Q`, i.e. "scale the unit
+square to the page and draw the image") and the image XObject. The writer
+tracks the byte offset of every object for the cross-reference table at the
+end. No `/Info` dictionary is written, so the PDF has no producer or dates.
+
+### Worker pool (`pool.js`)
+
+`new Worker(url, { type: 'module' })` lets workers use ES module imports. The
+pool starts up to `min(3, cores − 1)` workers, gives each one job at a time
+and keeps the rest in a FIFO queue. Messages carry an ID so responses and
+progress updates find their promise. Large buffers are sent as
+*transferables*: ownership moves to the other thread instead of copying
+50 MB of pixels. If a worker crashes (for example out of memory on a huge
+image), it is replaced and only that job fails.
+
+HEIC decoding is a special case: libheif is LGPL, so it is kept as an
+unmodified, separately loaded file. It runs in its own classic worker
+(`importScripts`) that is only started when the first HEIC file arrives.
+
+### Codecs and loading (`worker/encode.js`)
+
+Each encoder is loaded with a dynamic `import()` the first time its format is
+used and then cached (`lazy()`), so someone who only makes JPEGs never
+downloads the 3 MB AVIF encoder. jSquash's multi-threaded builds need
+`SharedArrayBuffer`, which requires cross-origin isolation headers that
+GitHub Pages cannot send, so `scripts/vendor.mjs` removes those code paths.
+
+### Rendering the list without a framework (`ui/exhibits.js`)
+
+Each image's DOM is created once and kept in a `Map` by item ID; `update()`
+changes text and attributes in place. Re-creating the elements on every
+progress message would be simpler but would steal keyboard focus from a
+button the user is on. The trace list is only rebuilt when its content key
+(traces, language, state) changes.
+
+### The one effect
+
+The strike-through is a background line on an inline element
+(`linear-gradient(ink, ink) 0 62% / 0 2px`) whose width transitions to 100 %.
+Because it is inline, it sweeps across wrapped lines too. Each trace gets a
+`--delay` custom property, so they are struck one after another; then "All
+traces removed" fades in. With `prefers-reduced-motion`, all transitions are
+off and the end state appears immediately.
+
+## Privacy guarantees and how they are enforced
+
+| Promise | Mechanism | Test |
+|---|---|---|
+| No uploads, no third-party requests | CSP `default-src 'self'; connect-src 'self'`; all assets in the repo | `privacy.spec.js` records every request and expects none outside the origin |
+| Metadata removed | re-encoding + `stripMetadata` | HEIC with GPS → JPG has no GPS (`privacy.spec.js`), unit tests per format |
+| Map only on click | plain `<a target="_blank" rel="noopener noreferrer">`, no map preview | same request test with a location on screen |
+| Date only when asked | `insertDate` writes a minimal EXIF block | `"Keep capture date"` e2e test checks date present, GPS/camera absent |
+
+## Offline / PWA
+
+`scripts/precache.mjs` lists every file in `app/` and hashes their contents
+into a version string, written to `precache-manifest.js`. The service worker
+caches that list on install and answers requests cache-first. A new deploy
+changes the hash, the new worker installs in the background and the page
+offers "Reload". A unit test fails if the list is out of date, so CI catches a
+forgotten `npm run precache`.
+
+The manifest declares a **share target** (Android: the service worker receives
+the POST, stores the files in a cache and redirects to `?shared=1`, where the
+page picks them up) and **file handlers** (desktop: `launchQueue`).
+
+## Internationalisation
+
+`i18n.js` holds two dictionaries. Static text uses `data-i18n` attributes;
+dynamic text calls `t(key, vars)`. Plurals are functions in the dictionary
+(`(n) => n === 1 ? '1 image' : `${n} images``), which is enough for two
+languages and avoids a library. The language comes from `localStorage`, then
+`navigator.languages`, then English.
+
+## Accessibility
+
+- Every control has a visible label or `aria-label`; format and background
+  choices are real radio groups, the date switch is `role="switch"`.
+- Focus is always visible (3 px ink outline) and never lost: the list updates
+  in place, dialogs return focus to the button that opened them.
+- Status changes are announced through a polite live region; errors use
+  `role="alert"`.
+- The comparison slider is a native range input; the loupe moves with the
+  arrow keys.
+- Colours were chosen for WCAG AA: ink on report white 14.7:1, graphite 5.6:1,
+  white on signal red 5.6:1, ink on evidence yellow 9.8:1. Yellow is only used behind ink text.
+
+## Testing strategy
+
+- **Unit tests** (`node --test`, 37 tests) for all binary formats and pure
+  logic. They verify output with independent readers: fflate for ZIP, pdf-lib
+  for PDF, exifr for EXIF.
+- **End-to-end tests** (Playwright, Chromium, 26 tests) drive the real UI:
+  add files, change settings, convert, download, then open the result in the
+  browser or parse it in Node. They cover the privacy scenario (HEIC with GPS),
+  every output format, transparency options, ZIP names, renaming, target size,
+  the date switch, offline mode and the language switch.
+- **Fixtures** are generated by a script (gradients and shapes), including a
+  HEIC with GPS, camera and date tags, so the repository contains no photos of
+  real people or places.
+
+## Trade-offs worth discussing
+
+- **No framework.** The UI is small enough that a framework would add more
+  weight and tooling than it saves; the cost is some manual DOM code
+  (`ui/exhibits.js`).
+- **No build step.** The browser loads ES modules directly. That keeps the
+  project easy to run (any static server) at the cost of more HTTP requests,
+  which the service worker caches after the first visit.
+- **Re-encoding everything.** Removing metadata by rewriting the container
+  without re-encoding would be lossless for JPEG, but it is much easier to get
+  wrong; re-encoding is the safer default for a privacy tool, and the user
+  controls the quality.
+- **Single-threaded codecs.** Multi-threaded WASM would be faster but needs
+  COOP/COEP headers; parallelism comes from the worker pool instead.
+- **Chromium-only CI.** Firefox and WebKit are supported targets but not in CI
+  yet; adding them is a configuration change in `playwright.config.js`.
+
+## Questions you might get
+
+- *How do you know nothing is uploaded?* There is no code that sends data, the
+  CSP would block it anyway, and a test asserts it. Anyone can check the
+  network tab.
+- *Why Web Workers?* Encoding a 12 MP photo to AVIF takes seconds; on the main
+  thread the page would freeze. Workers also give parallelism across images.
+- *What was the hardest bug?* The HEIC EXIF offset (see above), or making the
+  offline test reliable: an `async` predicate in `waitForFunction` returns a
+  Promise, which is always truthy, so the test did not actually wait.
+- *How would you scale this?* More formats are new cases in `encode.js` and
+  `formats.js`. Heavier features (v1.2 background removal) would load a model
+  lazily in its own worker, like libheif today.
