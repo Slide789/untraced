@@ -9,6 +9,7 @@ import { decode } from './decode.js';
 import { encode } from './encode.js';
 import { readTraces } from './metadata-read.js';
 import { binaryAlpha, flatten, hasAlpha, hexToRgb, previewBlob, resize } from './raster.js';
+import { applyEdits, applyWatermark } from './edit.js';
 
 const BACKGROUNDS = { white: '#ffffff', black: '#000000' };
 
@@ -31,18 +32,21 @@ async function inspect({ source, type }, progress) {
   return { width: img.width, height: img.height, hasAlpha: hasAlpha(img), traces, date, thumb };
 }
 
-async function preview({ source }) {
+async function preview({ source, edits, geometryOnly = false }) {
   let img = await decode(source);
+  if (edits) img = await applyEdits(img, edits, { geometryOnly });
   return { blob: await previewBlob(img, 2048), width: img.width, height: img.height };
 }
 
-async function processImage({ source, settings, date }, progress) {
+async function processImage({ source, settings, edits, watermark, date }, progress) {
   const fmt = FORMATS[settings.format];
   let img = await decode(source);
   progress(0.15);
+  if (edits) img = await applyEdits(img, edits);
 
   const size = computeSize(img.width, img.height, settings.resize);
   img = await resize(img, size.width, size.height);
+  if (watermark?.enabled) img = await applyWatermark(img, watermark);
   progress(0.3);
 
   const bg = backgroundFor(settings);
