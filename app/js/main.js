@@ -370,9 +370,11 @@ if ('serviceWorker' in navigator && (location.hostname !== 'localhost' || new UR
       });
     });
   }).catch(() => {});
+  // Reload only when an update takes over, not on the very first install.
+  const hadController = !!navigator.serviceWorker.controller;
   let reloading = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (reloading) return;
+    if (!hadController || reloading) return;
     reloading = true;
     location.reload();
   });
