@@ -12,7 +12,10 @@ const FORMAT_LABELS = { jpg: 'JPG', png: 'PNG', webp: 'WebP', avif: 'AVIF', gif:
 
 /** Settings that change the output files (as opposed to names only). */
 const OUTPUT_KEYS = ['format', 'quality', 'targetEnabled', 'targetValue', 'resizeMode', 'resizeValue', 'upscaleFactor',
-  'background', 'backgroundColor', 'pngMode', 'pngColors', 'keepDate'];
+  'background', 'backgroundColor', 'pngMode', 'pngColors', 'keepDate',
+  'wmEnabled', 'wmType', 'wmText', 'wmLogo', 'wmPosition', 'wmOpacity', 'wmSize'];
+const WM_POSITIONS = ['tl', 'tc', 'tr', 'ml', 'mc', 'mr', 'bl', 'bc', 'br'];
+const MAX_LOGO_BYTES = 1024 * 1024;
 
 export function formatLabel(id) {
   return FORMAT_LABELS[id] || id.toUpperCase();
@@ -29,11 +32,13 @@ export class SettingsPanel {
     this.form = $('settings-form');
     this.userPresets = loadUserPresets();
     this.renderFormats();
+    this.renderPositions();
     this.renderPresets();
     this.writeControls();
     this.bind();
     onLanguageChange(() => {
       this.renderPresets();
+      this.labelPositions();
       this.updateDependent();
     });
   }
@@ -45,6 +50,32 @@ export class SettingsPanel {
       label.className = 'format-option';
       label.innerHTML = `<input type="radio" name="format" value="${id}"><span>${formatLabel(id)}</span>`;
       grid.append(label);
+    }
+  }
+
+  renderPositions() {
+    const grid = $('wm-positions');
+    for (const id of WM_POSITIONS) {
+      const label = document.createElement('label');
+      label.className = 'position-option';
+      label.dataset.pos = id;
+      const input = document.createElement('input');
+      input.type = 'radio';
+      input.name = 'wmPosition';
+      input.value = id;
+      const mark = document.createElement('span');
+      mark.setAttribute('aria-hidden', 'true');
+      label.append(input, mark);
+      grid.append(label);
+    }
+    this.labelPositions();
+  }
+
+  labelPositions() {
+    for (const label of document.querySelectorAll('.position-option')) {
+      const text = t(`wm.pos.${label.dataset.pos}`);
+      label.querySelector('input').setAttribute('aria-label', text);
+      label.title = text;
     }
   }
 
@@ -86,6 +117,12 @@ export class SettingsPanel {
     f.elements.pdfMode.value = s.pdfMode;
     $('keepDate').checked = s.keepDate;
     $('pattern').value = s.pattern;
+    $('wmEnabled').checked = s.wmEnabled;
+    f.elements.wmType.value = s.wmType;
+    $('wmText').value = s.wmText;
+    f.elements.wmPosition.value = s.wmPosition;
+    $('wmOpacity').value = s.wmOpacity;
+    $('wmSize').value = s.wmSize;
     this.updateDependent();
   }
 
@@ -112,6 +149,12 @@ export class SettingsPanel {
       pdfMode: f.elements.pdfMode.value || 'single',
       keepDate: $('keepDate').checked,
       pattern: $('pattern').value,
+      wmEnabled: $('wmEnabled').checked,
+      wmType: f.elements.wmType.value || 'text',
+      wmText: $('wmText').value,
+      wmPosition: f.elements.wmPosition.value || 'br',
+      wmOpacity: num($('wmOpacity'), 50),
+      wmSize: num($('wmSize'), 20),
     };
   }
 
@@ -121,18 +164,40 @@ export class SettingsPanel {
       // Picking a custom colour swatch implies the custom background.
       this.commit(next);
     };
+    const ignored = new Set(['preset', 'preset-name', 'wm-logo-input']);
     this.form.addEventListener('input', (e) => {
-      if (e.target.id === 'preset' || e.target.id === 'preset-name') return;
+      if (ignored.has(e.target.id)) return;
       if (e.target.id === 'backgroundColor') this.form.elements.background.value = 'custom';
       handle();
     });
     this.form.addEventListener('change', (e) => {
-      if (e.target.id === 'preset' || e.target.id === 'preset-name') return;
+      if (ignored.has(e.target.id)) return;
       handle();
     });
     this.form.addEventListener('submit', (e) => e.preventDefault());
 
     $('preset').addEventListener('change', (e) => this.selectPreset(e.target.value));
+
+    $('wm-logo-pick').addEventListener('click', () => $('wm-logo-input').click());
+    $('wm-logo-input').addEventListener('change', async (e) => {
+      e.stopPropagation();
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file) return;
+      if (file.size > MAX_LOGO_BYTES) {
+        announce(t('wm.logoTooBig'));
+        $('wm-logo-name').textContent = t('wm.logoTooBig');
+        return;
+      }
+      const url = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(file);
+      });
+      this.commit({ ...this.readControls(), wmLogo: url, wmLogoName: file.name, wmType: 'logo' });
+      this.form.elements.wmType.value = 'logo';
+    });
 
     for (const btn of document.querySelectorAll('.token')) {
       btn.addEventListener('click', () => {
@@ -282,6 +347,14 @@ export class SettingsPanel {
     $('pattern-example').textContent = t('name.example', {
       example: `${applyPattern(s.pattern, { name: 'IMG_2041.HEIC', index: 0, total: 8, date: new Date(2024, 4, 17), width: 1600, height: 1200 })}.${fmt.ext}`,
     });
+
+    // Watermark
+    $('wm-options').hidden = !s.wmEnabled;
+    $('wm-text-field').hidden = s.wmType !== 'text';
+    $('wm-logo-field').hidden = s.wmType !== 'logo';
+    $('wm-logo-name').textContent = s.wmLogo ? s.wmLogoName || t('wm.logo') : t('wm.logoNone');
+    $('wmOpacity-out').textContent = `${s.wmOpacity} %`;
+    $('wmSize-out').textContent = `${s.wmSize} %`;
 
     // Short summary for the collapsed mobile panel
     const parts = [formatLabel(s.format)];

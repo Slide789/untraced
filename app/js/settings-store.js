@@ -18,6 +18,14 @@ export const DEFAULT_SETTINGS = {
   pdfMode: 'single',
   keepDate: false,
   pattern: '{name}',
+  wmEnabled: false,
+  wmType: 'text',
+  wmText: '© ',
+  wmLogo: null,
+  wmLogoName: '',
+  wmPosition: 'br',
+  wmOpacity: 50,
+  wmSize: 20,
 };
 
 const STORAGE_KEY = 'untraced.settings.v1';
@@ -105,5 +113,31 @@ export function workerSettings(s, qualityOverride) {
     pngMode: s.pngMode,
     pngColors: Number(s.pngColors) || 256,
     keepDate: s.keepDate && fmt.keepDate,
+  };
+}
+
+/** Turns a data: URL (as stored in localStorage) back into a Blob. */
+export function dataUrlToBlob(url) {
+  const [head, body] = url.split(',');
+  const mime = /data:([^;]+)/.exec(head)?.[1] || 'application/octet-stream';
+  const bin = atob(body);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: mime });
+}
+
+/** Watermark options for the worker, or null when no watermark is applied. */
+export function watermarkSettings(s) {
+  if (!s.wmEnabled) return null;
+  if (s.wmType === 'logo' && !s.wmLogo) return null;
+  if (s.wmType === 'text' && !String(s.wmText || '').trim()) return null;
+  return {
+    enabled: true,
+    type: s.wmType,
+    text: s.wmText,
+    logo: s.wmType === 'logo' ? dataUrlToBlob(s.wmLogo) : null,
+    position: s.wmPosition,
+    opacity: Number(s.wmOpacity) || 50,
+    size: Number(s.wmSize) || 20,
   };
 }
