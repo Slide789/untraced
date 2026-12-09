@@ -32,7 +32,7 @@ test('black and custom background colours are filled in', async ({ page }) => {
   await openApp(page);
   await addFiles(page, ['alpha.png']);
   await chooseFormat(page, 'WebP');
-  await page.getByLabel('Black').check();
+  await page.getByLabel('Black', { exact: true }).check();
   await convert(page);
   let { bytes } = await downloadItem(page);
   let { px } = await decodeInBrowser(page, bytes, 'image/webp', LEFT);
