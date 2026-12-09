@@ -264,7 +264,9 @@ export class ExhibitList {
         marker.setAttribute('aria-hidden', 'true');
         const text = el('span', 'trace-text');
         const { label, value } = describeTrace(trace);
-        text.append(el('span', 'trace-label', `${label}: `), el('span', 'trace-value', value));
+        const strike = el('span', 'trace-strike');
+        strike.append(el('span', 'trace-label', `${label}: `), el('span', 'trace-value', value));
+        text.append(strike);
         const main = el('span', 'trace-main');
         main.append(text);
         li.append(marker, main);
