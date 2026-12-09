@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>untraced – convert, compress and edit images without leaving a trace</title>
+  <meta name="description" content="Convert, compress and edit images without leaving a trace. Runs entirely in your browser: HEIC to JPG, size limits, metadata and GPS removal.">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#16233F">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; img-src 'self' blob: data:; style-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="preload" href="fonts/atkinson-hyperlegible-next-latin-400.woff2" as="font" type="font/woff2" crossorigin>
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#exhibits" data-i18n="app.skip">Skip to images</a>
+
+  <header class="masthead">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path d="M16 50 24 14h16l8 36z" fill="#FFC400"/><path d="M29 22h6v20h-6zM26 22h9v5h-9z" fill="#16233F"/></svg>
+      <div>
+        <p class="brand-name">untraced</p>
+        <p class="brand-tagline" data-i18n="app.tagline">Convert, compress and edit images without leaving a trace.</p>
+      </div>
+    </div>
+    <div class="masthead-side">
+      <p class="local-note"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 1 2 3.5v4C2 11 4.6 14 8 15c3.4-1 6-4 6-7.5v-4z" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><span data-i18n="app.local">Runs entirely in your browser. Nothing is uploaded.</span></p>
+      <button type="button" class="btn btn-quiet" id="lang-toggle" data-i18n="app.language" data-i18n-label="app.languageLabel">Deutsch</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <button type="button" class="settings-toggle btn" id="settings-toggle" aria-expanded="false" aria-controls="settings">
+      <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2 4h12M2 8h12M2 12h12" stroke="currentColor" stroke-width="1.5"/></svg>
+      <span data-i18n="settings.toggle">Settings</span>
+      <span class="settings-summary" id="settings-summary"></span>
+    </button>
+
+    <aside class="settings" id="settings" aria-labelledby="settings-title">
+      <h2 class="visually-hidden" id="settings-title" data-i18n="settings.title">Settings</h2>
+      <form id="settings-form" novalidate>
+        <section class="panel" aria-labelledby="preset-title">
+          <h3 class="panel-title" id="preset-title" data-i18n="preset.title">Preset</h3>
+          <label class="field-label" for="preset" data-i18n="preset.label">Start from a preset</label>
+          <select id="preset" name="preset" class="input"></select>
+          <div class="row gap-s wrap">
+            <button type="button" class="btn btn-small" id="preset-save" data-i18n="preset.save">Save as preset</button>
+            <button type="button" class="btn btn-small btn-quiet" id="preset-delete" hidden data-i18n="preset.delete">Delete preset</button>
+          </div>
+          <div class="preset-save-form" id="preset-save-form" hidden>
+            <label class="field-label" for="preset-name" data-i18n="preset.name">Preset name</label>
+            <input type="text" id="preset-name" class="input" maxlength="40" autocomplete="off">
+            <div class="row gap-s">
+              <button type="button" class="btn btn-small btn-primary" id="preset-save-confirm" data-i18n="preset.saveConfirm">Save</button>
+              <button type="button" class="btn btn-small btn-quiet" id="preset-save-cancel" data-i18n="preset.cancel">Cancel</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="format-title">
+          <h3 class="panel-title" id="format-title" data-i18n="format.title">Output format</h3>
+          <fieldset class="format-grid" id="format-grid">
+            <legend class="visually-hidden" data-i18n="format.label">Save as</legend>
+          </fieldset>
+          <details class="note-details">
+            <summary data-i18n="format.heicWhy">Why can’t I save as HEIC?</summary>
+            <p data-i18n="format.heicNote"></p>
+          </details>
+          <fieldset class="sub-options" id="png-options" hidden>
+            <legend class="field-label" data-i18n="format.pngMode">PNG compression</legend>
+            <label class="choice"><input type="radio" name="pngMode" value="lossless"> <span data-i18n="format.pngLossless">Lossless</span></label>
+            <label class="choice"><input type="radio" name="pngMode" value="palette"> <span data-i18n="format.pngPalette">Reduced colour palette</span></label>
+            <div class="range-row" id="png-colors-row">
+              <label class="field-label" for="pngColors" data-i18n="format.pngColors">Colours</label>
+              <input type="range" id="pngColors" name="pngColors" min="2" max="256" step="1">
+              <output for="pngColors" id="pngColors-out" class="range-value"></output>
+            </div>
+          </fieldset>
+          <fieldset class="sub-options" id="pdf-options" hidden>
+            <legend class="field-label" data-i18n="format.pdfMode">PDF pages</legend>
+            <label class="choice"><input type="radio" name="pdfMode" value="single"> <span data-i18n="format.pdfSingle">One PDF per image</span></label>
+            <label class="choice"><input type="radio" name="pdfMode" value="combined"> <span data-i18n="format.pdfCombined">All images in one PDF</span></label>
+          </fieldset>
+          <p class="hint" id="ico-note" hidden data-i18n="format.icoNote"></p>
+          <p class="hint" id="gif-note" hidden data-i18n="format.gifNote"></p>
+        </section>
+
+        <section class="panel" aria-labelledby="quality-title">
+          <h3 class="panel-title" id="quality-title" data-i18n="quality.title">Compression</h3>
+          <div class="range-row" id="quality-row">
+            <label class="field-label" for="quality" data-i18n="quality.label">Quality</label>
+            <input type="range" id="quality" name="quality" min="1" max="100" step="1">
+            <output for="quality" id="quality-out" class="range-value"></output>
+          </div>
+          <p class="hint" id="quality-none" hidden data-i18n="quality.none"></p>
+          <div id="target-block">
+            <label class="choice"><input type="checkbox" id="targetEnabled" name="targetEnabled"> <span data-i18n="quality.target">Limit file size</span></label>
+            <div class="inline-field" id="target-field">
+              <label class="visually-hidden" for="targetKB" data-i18n="quality.targetValue">Maximum size in KB</label>
+              <input type="number" id="targetKB" name="targetKB" class="input input-number" min="5" max="100000" step="1" inputmode="numeric">
+              <span class="unit">KB</span>
+            </div>
+            <p class="hint" data-i18n="quality.targetHint"></p>
+          </div>
+          <p class="hint" id="target-ico" hidden data-i18n="quality.targetIco"></p>
+        </section>
+
+        <section class="panel" aria-labelledby="size-title" id="size-panel">
+          <h3 class="panel-title" id="size-title" data-i18n="size.title">Size</h3>
+          <label class="field-label" for="resizeMode" data-i18n="size.mode">Resize</label>
+          <select id="resizeMode" name="resizeMode" class="input">
+            <option value="original" data-i18n="size.original">Keep original size</option>
+            <option value="long" data-i18n="size.long">Longest side at most</option>
+            <option value="width" data-i18n="size.width">Width at most</option>
+            <option value="height" data-i18n="size.height">Height at most</option>
+            <option value="percent" data-i18n="size.percent">Percent of original</option>
+            <option value="upscale" data-i18n="size.upscale">Upscale (classic)</option>
+          </select>
+          <div class="inline-field" id="resize-value-field">
+            <label class="visually-hidden" for="resizeValue" data-i18n="size.value">Value</label>
+            <input type="number" id="resizeValue" name="resizeValue" class="input input-number" min="1" max="20000" step="1" inputmode="numeric">
+            <span class="unit" id="resize-unit">px</span>
+          </div>
+          <div class="inline-field" id="upscale-field" hidden>
+            <label class="field-label" for="upscaleFactor" data-i18n="size.factor">Factor</label>
+            <select id="upscaleFactor" name="upscaleFactor" class="input input-short">
+              <option value="1.5">1.5×</option>
+              <option value="2">2×</option>
+              <option value="3">3×</option>
+              <option value="4">4×</option>
+            </select>
+          </div>
+          <p class="hint" id="upscale-hint" hidden data-i18n="size.upscaleHint"></p>
+          <p class="hint" id="size-ico" hidden data-i18n="size.icoNote"></p>
+        </section>
+
+        <section class="panel" aria-labelledby="bg-title">
+          <h3 class="panel-title" id="bg-title" data-i18n="bg.title">Transparency</h3>
+          <fieldset class="choices" id="bg-choices">
+            <legend class="visually-hidden" data-i18n="bg.title">Transparency</legend>
+            <label class="choice" id="bg-transparent-label"><input type="radio" name="background" value="transparent" aria-describedby="bg-note"> <span data-i18n="bg.transparent">Keep transparent</span></label>
+            <label class="choice"><input type="radio" name="background" value="white"> <span data-i18n="bg.white">White</span></label>
+            <label class="choice"><input type="radio" name="background" value="black"> <span data-i18n="bg.black">Black</span></label>
+            <label class="choice"><input type="radio" name="background" value="custom"> <span data-i18n="bg.custom">Custom colour</span></label>
+            <label class="color-field" for="backgroundColor"><span class="visually-hidden" data-i18n="bg.color">Background colour</span><input type="color" id="backgroundColor" name="backgroundColor"></label>
+          </fieldset>
+          <p class="hint" id="bg-note" hidden></p>
+        </section>
+
+        <section class="panel" aria-labelledby="meta-title">
+          <h3 class="panel-title" id="meta-title" data-i18n="meta.title">Traces</h3>
+          <p class="hint" data-i18n="meta.info"></p>
+          <label class="choice switch"><input type="checkbox" id="keepDate" name="keepDate" role="switch" aria-describedby="keepdate-hint"> <span data-i18n="meta.keepDate">Keep capture date</span></label>
+          <p class="hint" id="keepdate-hint" data-i18n="meta.keepDateHint"></p>
+          <p class="hint" id="keepdate-unsupported" hidden data-i18n="meta.keepDateUnsupported"></p>
+        </section>
+
+        <section class="panel" aria-labelledby="name-title">
+          <h3 class="panel-title" id="name-title" data-i18n="name.title">File names</h3>
+          <label class="field-label" for="pattern" data-i18n="name.label">Name pattern</label>
+          <input type="text" id="pattern" name="pattern" class="input input-mono" autocomplete="off" spellcheck="false" aria-describedby="pattern-hint pattern-example">
+          <div class="token-row" role="group" aria-labelledby="tokens-label">
+            <span class="field-label" id="tokens-label" data-i18n="name.tokens">Insert</span>
+            <button type="button" class="token" data-token="{name}">{name}</button>
+            <button type="button" class="token" data-token="{n}">{n}</button>
+            <button type="button" class="token" data-token="{date}">{date}</button>
+            <button type="button" class="token" data-token="{width}">{width}</button>
+            <button type="button" class="token" data-token="{height}">{height}</button>
+          </div>
+          <p class="hint" id="pattern-hint" data-i18n="name.hint"></p>
+          <p class="hint" id="pattern-example"></p>
+        </section>
+      </form>
+    </aside>
+
+    <main class="workspace" id="main">
+      <div class="dropzone" id="dropzone">
+        <p class="dropzone-title" id="dropzone-title" data-i18n="drop.title">Drop images or folders here</p>
+        <div class="row gap-s wrap center-v">
+          <button type="button" class="btn btn-primary" id="pick-files" data-i18n="drop.files">Choose files</button>
+          <button type="button" class="btn" id="pick-folder" data-i18n="drop.folder">Choose folder</button>
+        </div>
+        <p class="hint" data-i18n="drop.paste">You can also paste images with Ctrl+V.</p>
+        <p class="hint formats" data-i18n="drop.formats"></p>
+        <input type="file" id="file-input" multiple hidden>
+        <input type="file" id="folder-input" webkitdirectory multiple hidden>
+      </div>
+
+      <section class="exhibits" id="exhibits" aria-labelledby="exhibits-title" tabindex="-1">
+        <div class="exhibits-head">
+          <h2 class="section-title" id="exhibits-title"><span data-i18n="list.title">Exhibits</span> <span class="count" id="exhibit-count"></span></h2>
+          <div class="toolbar" id="toolbar">
+            <button type="button" class="btn btn-primary" id="convert" disabled></button>
+            <button type="button" class="btn" id="download-zip" disabled data-i18n="list.zip">Download all as ZIP</button>
+            <button type="button" class="btn" id="download-pdf" hidden data-i18n="list.pdf">Download PDF</button>
+            <button type="button" class="btn btn-quiet" id="clear" disabled data-i18n="list.clear">Clear list</button>
+          </div>
+        </div>
+        <div class="progress" id="progress" hidden>
+          <div class="progress-track"><div class="progress-bar" id="progress-bar"></div></div>
+          <p class="progress-text" id="progress-text" role="status"></p>
+        </div>
+        <div class="summary" id="summary" hidden>
+          <p class="summary-line summary-location" id="summary-location"></p>
+          <p class="summary-line" id="summary-traces"></p>
+          <p class="summary-line" id="summary-saved"></p>
+          <p class="summary-final" id="summary-final"></p>
+        </div>
+        <p class="empty" id="empty" data-i18n="list.empty"></p>
+        <ol class="exhibit-list" id="exhibit-list"></ol>
+      </section>
+    </main>
+  </div>
+
+  <dialog class="compare" id="compare" aria-labelledby="compare-title">
+    <div class="dialog-head">
+      <h2 class="dialog-title" id="compare-title"></h2>
+      <div class="row gap-s">
+        <button type="button" class="btn btn-small" id="loupe-toggle" aria-pressed="false" data-i18n="compare.loupe">Loupe</button>
+        <button type="button" class="btn btn-small btn-quiet" id="compare-close" data-i18n="compare.close">Close</button>
+      </div>
+    </div>
+    <div class="compare-stage" id="compare-stage" tabindex="0" data-i18n-label="compare.image" role="img">
+      <img id="compare-before" alt="">
+      <div class="compare-after" id="compare-after-wrap"><img id="compare-after" alt=""></div>
+      <div class="compare-divider" id="compare-divider" aria-hidden="true"></div>
+      <span class="compare-label compare-label-before" data-i18n="item.before">Before</span>
+      <span class="compare-label compare-label-after" data-i18n="item.after">After</span>
+      <div class="loupe" id="loupe" hidden aria-hidden="true"></div>
+      <p class="compare-loading" id="compare-loading" data-i18n="compare.loading">Loading preview…</p>
+    </div>
+    <label class="visually-hidden" for="compare-slider" data-i18n="compare.slider">Position of the divider</label>
+    <input type="range" class="compare-slider" id="compare-slider" min="0" max="100" value="50" step="1">
+    <p class="hint" id="loupe-hint" hidden data-i18n="compare.loupeHint"></p>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <div class="visually-hidden" id="announcer" aria-live="polite"></div>
+</body>
+</html>
