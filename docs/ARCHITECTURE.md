@@ -35,9 +35,11 @@ app/                        the website, deployed as-is to GitHub Pages
     pool.js                 worker pool with a FIFO job queue
     sources.js              prepares input files (HEIC worker, SVG rendering)
     exporter.js             file names, downloads, ZIP, combined PDF, clipboard
-    ui/                     settings panel, exhibit list, compare dialog, input
+    ui/                     settings panel, exhibit list, compare dialog, editor, input
     core/                   pure logic, no DOM: runs in browser, worker and Node
       formats.js            output formats, type sniffing by magic bytes
+      geometry.js           crop, rotation and straightening maths (v1.1)
+      redact.js             black bar, pixelate and blur on raw RGBA (v1.1)
       sizing.js             output dimensions, upscale limits
       target-size.js        binary search for a file size limit
       metadata.js           strip and write metadata (JPEG/PNG/WebP)
@@ -48,6 +50,7 @@ app/                        the website, deployed as-is to GitHub Pages
       process.worker.js     the image worker: inspect, preview, process
       decode.js, encode.js  format-specific decoding/encoding
       raster.js             pixel helpers: orientation, resize, flatten
+      edit.js               applies edits and the watermark on a canvas (v1.1)
       metadata-read.js      reads traces with exifr
       heic.worker.js        classic worker that loads libheif (LGPL)
   vendor/                   third-party code, copied by scripts/vendor.mjs
@@ -72,7 +75,7 @@ the main thread.
    location, camera, date, software, other. It also decodes the image once to
    get the real, oriented dimensions and a thumbnail.
 3. **Converting** (`worker process`), in this order:
-   decode → (v1.1: edits) → resize → (v1.1: watermark) → fill transparency →
+   decode → edits (rotate/flip/straighten, redact, crop) → resize → watermark → fill transparency →
    encode (with target size search) → strip metadata → optionally write date.
 4. **Result**. The bytes are transferred (not copied) back to the main thread,
    wrapped in a `Blob` and shown with before/after numbers. The trace list is
@@ -122,6 +125,36 @@ end-to-end test checks that a 160×120 photo with orientation 6 comes out as
 120×160.
 
 ## Interesting pieces of code
+
+### Editing without losing quality (`ui/editor.js`, `worker/edit.js`, `core/geometry.js`)
+
+The editor never changes the image while you work. It keeps a small description
+of the edits: `{ rotate, flipH, flipV, straighten, crop, redactions }`. Crop and
+redaction rectangles are stored as fractions (0–1) of the rotated image, so the
+same edits fit the 2048 px preview in the dialog and the full-size original in
+the worker. The dialog redraws the preview on a canvas with the same transform
+and the same redaction code (`core/redact.js`) that the worker uses on the full
+image, so what you see is what you get.
+
+Order matters: geometry first (one canvas transform: flip, then rotate by the
+90° steps plus the straighten angle), then redactions, then the crop. Redacting
+before cropping means a box that touches the crop edge is still fully covered.
+When you rotate by 90°, the crop and redaction rectangles are rotated with the
+image, and flips are swapped so that "flip horizontally" always means what you
+see on screen.
+
+Redaction works on raw RGBA bytes, not by drawing a rectangle on top, so the
+covered pixels are gone from the output. An end-to-end test decodes the result
+and checks the pixel values.
+
+### Watermark (`worker/edit.js`)
+
+Text is drawn with the bundled bold font (loaded in the worker through
+`FontFace`), white with a dark outline so it is readable on any background. Its
+size is a share of the image width, so the watermark looks the same on a 600 px
+and on a 6000 px image. The logo is stored in `localStorage` as a data URL (max.
+1 MB) and sent to the worker as a `Blob`. Tiling rotates the mark by −30° and
+repeats it in a grid.
 
 ### Target file size: binary search (`core/target-size.js`)
 
@@ -255,14 +288,16 @@ languages and avoids a library. The language comes from `localStorage`, then
 
 ## Testing strategy
 
-- **Unit tests** (`node --test`, 37 tests) for all binary formats and pure
+- **Unit tests** (`node --test`, 47 tests) for all binary formats and pure
   logic. They verify output with independent readers: fflate for ZIP, pdf-lib
   for PDF, exifr for EXIF.
-- **End-to-end tests** (Playwright, Chromium, 26 tests) drive the real UI:
+- **End-to-end tests** (Playwright, Chromium, 32 tests) drive the real UI:
   add files, change settings, convert, download, then open the result in the
   browser or parse it in Node. They cover the privacy scenario (HEIC with GPS),
   every output format, transparency options, ZIP names, renaming, target size,
-  the date switch, offline mode and the language switch.
+  the date switch, offline mode and the language switch, plus the v1.1
+  editing features: crop to 1:1, rotation, redaction (pixel values checked),
+  the pixelate warning, the passport note and the watermark.
 - **Fixtures** are generated by a script (gradients and shapes), including a
   HEIC with GPS, camera and date tags, so the repository contains no photos of
   real people or places.

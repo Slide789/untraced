@@ -62,6 +62,19 @@ das Aufnahmedatum bei JPG, PNG und WebP wieder hineingeschrieben; der Standort
 wird immer entfernt. Hochkantfotos bleiben richtig herum, weil die
 EXIF-Ausrichtung in die Pixel übernommen wird.
 
+**Bearbeiten** (pro Bild): frei zuschneiden oder auf 1:1, 4:5, 3:2, 16:9, 9:16
+oder das Passbildformat 35 × 45 mm (nur das Format, ohne biometrische
+Prüfung), um 90° drehen, horizontal oder vertikal spiegeln und mit einem
+Regler gerade ausrichten.
+
+**Schwärzen** (pro Bild): Bereiche mit einem schwarzen Balken (Standard),
+verpixelt oder unscharf abdecken. Die Pixel werden in der Ausgabe wirklich
+ersetzt, nicht nur überdeckt. Bei Verpixeln und Weichzeichnen warnt untraced,
+dass Text darunter manchmal wiederhergestellt werden kann.
+
+**Wasserzeichen** (alle Bilder): Text oder Logo, an einer von neun Positionen
+oder gekachelt über das ganze Bild, mit einstellbarer Deckkraft und Größe.
+
 **Viele Bilder**: Warteschlange mit Fortschritt, Größe und Auflösung vorher und
 nachher sowie die Ersparnis pro Bild, Vergleichsansicht mit Schieberegler und
 Lupe, Download einzeln oder als ZIP, Kopieren in die Zwischenablage und
@@ -153,6 +166,8 @@ GitHub Pages veröffentlicht.
   Web-App ausgeliefert werden darf. AVIF komprimiert ähnlich gut und
   funktioniert überall, wo untraced läuft.
 - **Animierte GIFs:** Es wird nur das erste Bild übernommen.
+- **Bearbeitungen gelten pro Bild.** Zuschnitt und geschwärzte Bereiche werden
+  nicht auf andere Bilder übertragen; das Wasserzeichen gilt für alle.
 - **Sehr große Bilder** (über etwa 50 Megapixel) können an die Speichergrenze
   des Browsers stoßen, besonders auf Handys. untraced zeigt dann eine Warnung.
 - Farbprofile werden nicht übernommen: Fotos mit großem Farbraum wandelt der
@@ -163,7 +178,7 @@ GitHub Pages veröffentlicht.
 ## Roadmap
 
 - **v1.0** – Umwandeln, Komprimieren, Größe ändern, Metadaten entfernen, PWA ✓
-- **v1.1** – Bearbeiten: Zuschneiden, Drehen, Schwärzen, Wasserzeichen
+- **v1.1** – Bearbeiten: Zuschneiden, Drehen, Schwärzen, Wasserzeichen ✓
 - **v1.2** – geplant:
   - mehrere Bilder → animiertes GIF
   - Video → GIF (MP4 und WebM, mit Längenlimit)

@@ -59,6 +59,18 @@ or ICC profiles. All of it is removed by default. If you want, the capture date
 is written back for JPG, PNG and WebP; the location is always removed. Portrait
 photos stay upright because the EXIF orientation is applied to the pixels.
 
+**Edit** (per image): crop freely or to 1:1, 4:5, 3:2, 16:9, 9:16 or the
+35 × 45 mm passport format (only the format; there is no biometric check),
+rotate by 90°, flip horizontally or vertically, and straighten with a slider.
+
+**Redact** (per image): cover areas with a black bar (the default), pixels or
+blur. The pixels are really replaced in the output, not just hidden by an
+overlay. Pixelate and blur warn that text under them can sometimes be
+reconstructed.
+
+**Watermark** (all images): a text or a logo, in one of nine positions or
+tiled across the image, with adjustable opacity and size.
+
 **Many images**: a queue with progress, before/after size and resolution and
 the savings for each image, a comparison view with a slider and a loupe,
 downloads one by one or as a ZIP, copying to the clipboard, and renaming with
@@ -150,6 +162,8 @@ GitHub Pages.
   covered by patents; there is no encoder that may be shipped freely in a web
   app. AVIF offers similar compression and is supported everywhere untraced is.
 - **Animated GIFs:** only the first frame is used.
+- **Edits are per image.** Crop and redaction areas are not copied to other
+  images; the watermark applies to all of them.
 - **Very large images** (more than about 50 megapixels) can hit the memory
   limits of the browser, especially on phones. untraced shows a warning.
 - Colour profiles are not carried over: wide-gamut photos are converted to sRGB
@@ -160,7 +174,7 @@ GitHub Pages.
 ## Roadmap
 
 - **v1.0** – conversion, compression, resizing, metadata removal, PWA ✓
-- **v1.1** – editing: crop, rotate, redact, watermark
+- **v1.1** – editing: crop, rotate, redact, watermark ✓
 - **v1.2** – planned:
   - several images → animated GIF
   - video → GIF (MP4 and WebM, with a length limit)
