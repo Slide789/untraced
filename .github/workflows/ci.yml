@@ -19,7 +19,17 @@ jobs:
     name: Unit and end-to-end tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      # This repository uses SHA-256 object IDs, which actions/checkout does not
+      # support yet, so the commit is fetched with plain git.
+      - name: Check out
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/${{ github.repository }}"
+          AUTH="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          git -c http.extraheader="$AUTH" fetch -q --depth=1 origin "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -54,7 +64,17 @@ jobs:
       group: pages
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v5
+      # This repository uses SHA-256 object IDs, which actions/checkout does not
+      # support yet, so the commit is fetched with plain git.
+      - name: Check out
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/${{ github.repository }}"
+          AUTH="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          git -c http.extraheader="$AUTH" fetch -q --depth=1 origin "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
