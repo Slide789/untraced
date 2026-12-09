@@ -159,6 +159,46 @@
           <p class="hint" id="keepdate-unsupported" hidden data-i18n="meta.keepDateUnsupported"></p>
         </section>
 
+        <section class="panel" aria-labelledby="wm-title">
+          <h3 class="panel-title" id="wm-title" data-i18n="wm.title">Watermark</h3>
+          <label class="choice switch"><input type="checkbox" id="wmEnabled" name="wmEnabled" role="switch"> <span data-i18n="wm.enabled">Add a watermark to all images</span></label>
+          <div id="wm-options" class="stack-s">
+            <fieldset class="choices">
+              <legend class="visually-hidden" data-i18n="wm.type">Watermark type</legend>
+              <label class="choice"><input type="radio" name="wmType" value="text"> <span data-i18n="wm.text">Text</span></label>
+              <label class="choice"><input type="radio" name="wmType" value="logo"> <span data-i18n="wm.logo">Logo</span></label>
+            </fieldset>
+            <div id="wm-text-field">
+              <label class="field-label" for="wmText" data-i18n="wm.textLabel">Text</label>
+              <input type="text" id="wmText" name="wmText" class="input" maxlength="80" autocomplete="off">
+            </div>
+            <div id="wm-logo-field">
+              <span class="field-label" data-i18n="wm.logoLabel">Logo image</span>
+              <div class="row gap-s wrap center-v">
+                <button type="button" class="btn btn-small" id="wm-logo-pick" data-i18n="wm.logoPick">Choose logo</button>
+                <span class="hint" id="wm-logo-name"></span>
+              </div>
+              <input type="file" id="wm-logo-input" accept="image/png,image/svg+xml,image/webp,image/jpeg" hidden>
+              <p class="hint" data-i18n="wm.logoHint"></p>
+            </div>
+            <fieldset>
+              <legend class="field-label" data-i18n="wm.position">Position</legend>
+              <div class="position-grid" id="wm-positions"></div>
+              <label class="choice"><input type="radio" name="wmPosition" value="tile"> <span data-i18n="wm.tile">Tiled across the image</span></label>
+            </fieldset>
+            <div class="range-row">
+              <label class="field-label" for="wmOpacity" data-i18n="wm.opacity">Opacity</label>
+              <input type="range" id="wmOpacity" name="wmOpacity" min="5" max="100" step="1">
+              <output for="wmOpacity" id="wmOpacity-out" class="range-value"></output>
+            </div>
+            <div class="range-row">
+              <label class="field-label" for="wmSize" data-i18n="wm.size">Size (share of image width)</label>
+              <input type="range" id="wmSize" name="wmSize" min="5" max="80" step="1">
+              <output for="wmSize" id="wmSize-out" class="range-value"></output>
+            </div>
+          </div>
+        </section>
+
         <section class="panel" aria-labelledby="name-title">
           <h3 class="panel-title" id="name-title" data-i18n="name.title">File names</h3>
           <label class="field-label" for="pattern" data-i18n="name.label">Name pattern</label>
@@ -236,6 +276,80 @@
     <label class="visually-hidden" for="compare-slider" data-i18n="compare.slider">Position of the divider</label>
     <input type="range" class="compare-slider" id="compare-slider" min="0" max="100" value="50" step="1">
     <p class="hint" id="loupe-hint" hidden data-i18n="compare.loupeHint"></p>
+  </dialog>
+
+  <dialog class="editor" id="editor" aria-labelledby="editor-title">
+    <div class="dialog-head">
+      <h2 class="dialog-title" id="editor-title"></h2>
+      <div class="row gap-s wrap">
+        <button type="button" class="btn btn-small btn-quiet" id="editor-reset" data-i18n="editor.reset">Reset</button>
+        <button type="button" class="btn btn-small" id="editor-cancel" data-i18n="editor.cancel">Cancel</button>
+        <button type="button" class="btn btn-small btn-primary" id="editor-apply" data-i18n="editor.apply">Apply</button>
+      </div>
+    </div>
+    <div class="editor-body">
+      <div class="editor-stage">
+        <div class="editor-canvas-wrap" id="editor-canvas-wrap">
+          <canvas id="editor-canvas" role="img" data-i18n-label="editor.canvas"></canvas>
+          <div class="crop-box" id="crop-box" role="group">
+            <span class="handle" data-handle="nw"></span><span class="handle" data-handle="ne"></span>
+            <span class="handle" data-handle="sw"></span><span class="handle" data-handle="se"></span>
+          </div>
+          <div class="redact-layer" id="redact-layer"></div>
+        </div>
+        <p class="compare-loading" id="editor-loading" data-i18n="compare.loading">Loading preview…</p>
+      </div>
+      <div class="editor-tools">
+        <fieldset class="tabs">
+          <legend class="visually-hidden" data-i18n="editor.tools">Tool</legend>
+          <label class="tab"><input type="radio" name="editor-tab" value="crop" checked><span data-i18n="editor.tabCrop">Crop &amp; rotate</span></label>
+          <label class="tab"><input type="radio" name="editor-tab" value="redact"><span data-i18n="editor.tabRedact">Redact</span></label>
+        </fieldset>
+        <div id="editor-crop-panel" class="stack-s">
+          <label class="field-label" for="editor-aspect" data-i18n="editor.aspect">Aspect ratio</label>
+          <select id="editor-aspect" class="input">
+            <option value="free" data-i18n="editor.free">Free</option>
+            <option value="1:1">1:1</option>
+            <option value="4:5">4:5</option>
+            <option value="3:2">3:2</option>
+            <option value="16:9">16:9</option>
+            <option value="9:16">9:16</option>
+            <option value="passport" data-i18n="editor.passport">Passport photo (35 × 45 mm)</option>
+          </select>
+          <p class="hint is-warning" id="passport-note" hidden data-i18n="editor.passportNote"></p>
+          <p class="hint"><span data-i18n="editor.cropSize">Crop:</span> <span id="crop-size"></span></p>
+          <p class="hint" data-i18n="editor.cropHint"></p>
+          <div class="row gap-s wrap">
+            <button type="button" class="btn btn-small" id="rotate-left" data-i18n="editor.rotateLeft">Rotate left</button>
+            <button type="button" class="btn btn-small" id="rotate-right" data-i18n="editor.rotateRight">Rotate right</button>
+          </div>
+          <div class="row gap-s wrap">
+            <button type="button" class="btn btn-small" id="flip-h" data-i18n="editor.flipH">Flip horizontally</button>
+            <button type="button" class="btn btn-small" id="flip-v" data-i18n="editor.flipV">Flip vertically</button>
+          </div>
+          <div class="range-row">
+            <label class="field-label" for="straighten" data-i18n="editor.straighten">Straighten</label>
+            <input type="range" id="straighten" min="-45" max="45" step="0.5" value="0">
+            <output for="straighten" id="straighten-out" class="range-value"></output>
+          </div>
+          <button type="button" class="btn btn-small btn-quiet" id="crop-reset" data-i18n="editor.cropReset">Remove crop</button>
+        </div>
+        <div id="editor-redact-panel" class="stack-s" hidden>
+          <fieldset class="choices">
+            <legend class="field-label" data-i18n="editor.redactMode">Cover with</legend>
+            <label class="choice"><input type="radio" name="redact-mode" value="black" checked> <span data-i18n="editor.mode.black">Black bar</span></label>
+            <label class="choice"><input type="radio" name="redact-mode" value="pixelate"> <span data-i18n="editor.mode.pixelate">Pixelate</span></label>
+            <label class="choice"><input type="radio" name="redact-mode" value="blur"> <span data-i18n="editor.mode.blur">Blur</span></label>
+          </fieldset>
+          <p class="hint is-warning" id="redact-warning" hidden data-i18n="editor.redactWarning"></p>
+          <p class="hint" data-i18n="editor.redactHint"></p>
+          <button type="button" class="btn btn-small" id="redact-add" data-i18n="editor.addArea">Add area</button>
+          <ol class="redact-list" id="redact-list"></ol>
+          <button type="button" class="btn btn-small btn-quiet" id="redact-clear" hidden data-i18n="editor.clearAreas">Remove all areas</button>
+          <p class="hint" data-i18n="editor.keysHint"></p>
+        </div>
+      </div>
+    </div>
   </dialog>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>

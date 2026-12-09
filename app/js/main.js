@@ -4,10 +4,11 @@ import { FORMATS } from './core/formats.js';
 import { detectLanguage, setLanguage, getLanguage, t, onLanguageChange, formatBytes, formatPercent } from './i18n.js';
 import { WorkerPool, defaultPoolSize } from './pool.js';
 import { buildSource, detectType } from './sources.js';
-import { loadSettings, saveSettings, workerSettings } from './settings-store.js';
+import { loadSettings, saveSettings, watermarkSettings, workerSettings } from './settings-store.js';
 import { SettingsPanel } from './ui/settings.js';
 import { ExhibitList } from './ui/exhibits.js';
 import { CompareDialog } from './ui/compare.js';
+import { setupEditor } from './ui/editor.js';
 import { setupInput } from './ui/input.js';
 import { announce, toast } from './ui/announce.js';
 import { buildCombinedPdf, buildZip, copyToClipboard, downloadBlob, outputNames } from './exporter.js';
@@ -124,6 +125,8 @@ async function processItem(item) {
   const result = await pool.run('process', {
     source,
     settings,
+    edits: item.edits,
+    watermark: watermarkSettings(state.settings),
     date: item.inspect?.date,
   }, {
     transfer,
@@ -236,7 +239,7 @@ function removeItem(id) {
   const index = state.items.findIndex((i) => i.id === id);
   if (index < 0) return;
   const [item] = state.items.splice(index, 1);
-  for (const url of [item.thumbUrl, item.result?.url, item.result?.previewUrl, item.previewUrl]) if (url) URL.revokeObjectURL(url);
+  for (const url of [item.thumbUrl, item.result?.url, item.result?.previewUrl, item.previewUrl, item.basePreviewUrl]) if (url) URL.revokeObjectURL(url);
   render();
   // Keep keyboard focus in the list.
   const next = list.views.get(state.items[Math.min(index, state.items.length - 1)]?.id);
@@ -245,7 +248,7 @@ function removeItem(id) {
 
 function clearAll() {
   for (const item of [...state.items]) {
-    for (const url of [item.thumbUrl, item.result?.url, item.result?.previewUrl, item.previewUrl]) if (url) URL.revokeObjectURL(url);
+    for (const url of [item.thumbUrl, item.result?.url, item.result?.previewUrl, item.previewUrl, item.basePreviewUrl]) if (url) URL.revokeObjectURL(url);
   }
   state.items = [];
   $('summary').hidden = true;
@@ -305,10 +308,37 @@ const list = new ExhibitList($('exhibit-list'), {
   copy: copyItem,
   compare: compareItem,
   quality: setQualityOverride,
-  edit: () => {},
-  canEdit: false,
+  edit: editItem,
+  canEdit: true,
 });
 const compare = new CompareDialog();
+const editor = setupEditor({
+  // The editor draws every edit itself, so it starts from the unedited image.
+  loadPreview: async (item) => {
+    if (item.basePreviewUrl) return item.basePreviewUrl;
+    const { source, transfer } = await buildSource(item.file, item.type);
+    const { blob } = await pool.run('preview', { source, edits: null }, { transfer });
+    item.basePreviewUrl = URL.createObjectURL(blob);
+    return item.basePreviewUrl;
+  },
+  onApply: (item, edits) => {
+    if (JSON.stringify(edits) === JSON.stringify(item.edits)) return;
+    item.edits = edits;
+    item.version++;
+    render();
+    announce(edits ? t('editor.applied', { name: item.name }) : t('editor.cleared', { name: item.name }));
+  },
+});
+
+function editItem(id) {
+  const item = itemById(id);
+  if (!item?.inspect) return;
+  editor.onClose = () => list.views.get(id)?.edit.focus();
+  editor.open(item).catch((error) => {
+    editor.dialog.close();
+    toast(error.message);
+  });
+}
 
 setLanguage(detectLanguage(), { save: false });
 
