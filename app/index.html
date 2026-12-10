@@ -91,6 +91,41 @@
           </fieldset>
           <p class="hint" id="ico-note" hidden data-i18n="format.icoNote"></p>
           <p class="hint" id="gif-note" hidden data-i18n="format.gifNote"></p>
+          <fieldset class="sub-options" id="gif-options" hidden>
+            <legend class="field-label" data-i18n="gif.mode">GIF</legend>
+            <label class="choice"><input type="radio" name="gifMode" value="single"> <span data-i18n="gif.single">One GIF per image</span></label>
+            <label class="choice"><input type="radio" name="gifMode" value="animated"> <span data-i18n="gif.animated">All images as one animated GIF</span></label>
+            <div class="gif-animation" id="gif-animation">
+              <div class="gif-fields">
+                <div class="gif-field">
+                  <label class="field-label" for="gifDelay" data-i18n="gif.delay">Each image shows for</label>
+                  <div class="inline-field">
+                    <input type="number" id="gifDelay" name="gifDelay" class="input input-number" min="20" max="10000" step="10" inputmode="numeric">
+                    <span class="unit">ms</span>
+                  </div>
+                </div>
+                <div class="gif-field">
+                  <label class="field-label" for="gifPlays" data-i18n="gif.plays">Play</label>
+                  <select id="gifPlays" name="gifPlays" class="input">
+                    <option value="0" data-i18n="gif.playsEndless">endless</option>
+                    <option value="1" data-i18n="gif.playsOnce">once</option>
+                    <option value="2" data-i18n="gif.plays2">2 times</option>
+                    <option value="3" data-i18n="gif.plays3">3 times</option>
+                    <option value="5" data-i18n="gif.plays5">5 times</option>
+                  </select>
+                </div>
+              </div>
+              <div class="gif-field">
+                <label class="field-label" for="gifFit" data-i18n="gif.fit">Other sizes</label>
+                <select id="gifFit" name="gifFit" class="input">
+                  <option value="fit" data-i18n="gif.fitContain">fit in, with background</option>
+                  <option value="fill" data-i18n="gif.fitCover">fill, crop the edges</option>
+                </select>
+              </div>
+              <label class="choice"><input type="checkbox" id="gifDither" name="gifDither"> <span data-i18n="gif.dither">Dithering (smoother gradients, larger file)</span></label>
+              <p class="hint" data-i18n="gif.hint"></p>
+            </div>
+          </fieldset>
           <div class="range-row" id="quality-row">
             <label class="field-label" for="quality" data-i18n="quality.label">Quality</label>
             <input type="range" id="quality" name="quality" min="1" max="100" step="1">
@@ -261,6 +296,7 @@
             <button type="button" class="btn btn-primary" id="convert" disabled></button>
             <button type="button" class="btn" id="download-zip" disabled data-i18n-label="list.zip"><span class="label-long" data-i18n="list.zip">Download all as ZIP</span><span class="label-short" aria-hidden="true">ZIP</span></button>
             <button type="button" class="btn" id="download-pdf" hidden data-i18n="list.pdf">Download PDF</button>
+            <button type="button" class="btn" id="download-gif" hidden data-i18n-label="list.gif"><span class="label-long" data-i18n="list.gif">Download animated GIF</span><span class="label-short" aria-hidden="true">GIF</span></button>
             <button type="button" class="btn btn-quiet" id="clear" disabled data-i18n="list.clear">Clear list</button>
           </div>
         </div>

@@ -438,6 +438,21 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .exhibit-saving { font-family: var(--font-numbers); font-weight: 700; font-size: 1.625rem; line-height: 1; }
 .exhibit-saving.is-worse { color: var(--muted); }
 .exhibit-remove { align-self: center; color: var(--muted); }
+.exhibit-order { display: inline-flex; align-self: center; }
+.exhibit-order[hidden] { display: none; }
+.exhibit-order .btn { color: var(--muted); }
+.exhibit-order .btn:disabled { opacity: 0.35; }
+.exhibit-thumb[draggable='true'] { cursor: grab; }
+.exhibit.is-dragging { opacity: 0.5; }
+.exhibit.is-drop-target { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+.gif-animation { display: grid; gap: var(--space-s); margin-top: var(--space-xs); }
+.gif-animation[hidden] { display: none; }
+.gif-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-s); }
+.gif-field { display: grid; gap: var(--space-xs); min-width: 0; }
+.gif-field .field-label { font-weight: 400; color: var(--muted); font-size: 0.875rem; margin: 0; }
+.gif-field .input { width: 100%; min-width: 0; }
+.gif-field .input-number { width: 6rem; }
+.gif-animation .choice { flex-wrap: nowrap; }
 
 .status-line { margin: 0; color: var(--muted); font-size: 0.875rem; }
 .status-line.is-error { color: var(--signal); font-weight: 700; }
@@ -501,9 +516,10 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 @media (max-width: 40rem) {
   .exhibit { grid-template-columns: 3.5rem minmax(0, 1fr); gap: 0.625rem; }
   .exhibit-thumb { width: 3.5rem; height: 3.5rem; }
-  .exhibit-saving { font-size: 1.375rem; }
   .exhibit-name { flex-basis: 6rem; }
-  .exhibit-sizes { order: 5; flex-basis: 100%; }
+  .exhibit-sizes { order: 5; flex: 1 1 10rem; }
+  .exhibit-saving { order: 6; font-size: 1.125rem; align-self: center; }
+  .exhibit-order .btn, .exhibit-remove { width: 2rem; }
   .actions .btn { flex: 1 1 auto; }
   /* The main actions stay reachable at the bottom of the screen. */
   body.has-items .toolbar {
@@ -517,6 +533,8 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
   body.has-items .toolbar #clear { flex: 0 0 auto; padding-inline: var(--space-s); }
   body.has-items #download-zip .label-long { display: none; }
   body.has-items #download-zip .label-short { display: inline; }
+  body.has-items #download-gif .label-long { display: none; }
+  body.has-items #download-gif .label-short { display: inline; }
   .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tile-location { grid-column: 1 / -1; }
   .tile-figure { font-size: 1.5rem; }

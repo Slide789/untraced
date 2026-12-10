@@ -5,6 +5,7 @@ import { BUILTIN_PRESETS, loadUserPresets, saveUserPresets } from '../core/prese
 import { applyPattern } from '../core/rename.js';
 import { t, onLanguageChange } from '../i18n.js';
 import { applyPreset, matchingBuiltin, toPreset } from '../settings-store.js';
+import { clampDelay } from '../core/animate.js';
 import { announce } from './announce.js';
 
 const $ = (id) => document.getElementById(id);
@@ -117,6 +118,11 @@ export class SettingsPanel {
     f.elements.pngMode.value = s.pngMode;
     $('pngColors').value = s.pngColors;
     f.elements.pdfMode.value = s.pdfMode;
+    f.elements.gifMode.value = s.gifMode;
+    $('gifDelay').value = s.gifDelay;
+    $('gifPlays').value = String(s.gifPlays);
+    $('gifFit').value = s.gifFit;
+    $('gifDither').checked = s.gifDither;
     f.elements.metaMode.value = s.metaMode;
     for (const box of f.querySelectorAll('input[name="metaKeep"]')) box.checked = (s.metaKeep || []).includes(box.value);
     $('pattern').value = s.pattern;
@@ -150,6 +156,11 @@ export class SettingsPanel {
       pngMode: f.elements.pngMode.value || 'lossless',
       pngColors: num($('pngColors'), 256),
       pdfMode: f.elements.pdfMode.value || 'single',
+      gifMode: f.elements.gifMode.value || 'single',
+      gifDelay: clampDelay($('gifDelay').value),
+      gifPlays: Number($('gifPlays').value) || 0,
+      gifFit: $('gifFit').value || 'fit',
+      gifDither: $('gifDither').checked,
       metaMode: f.elements.metaMode.value || 'strip',
       metaKeep: [...f.querySelectorAll('input[name="metaKeep"]:checked')].map((box) => box.value),
       pattern: $('pattern').value,
@@ -329,6 +340,8 @@ export class SettingsPanel {
     $('pdf-options').hidden = s.format !== 'pdf';
     $('ico-note').hidden = s.format !== 'ico';
     $('gif-note').hidden = s.format !== 'gif';
+    $('gif-options').hidden = s.format !== 'gif';
+    $('gif-animation').hidden = s.gifMode !== 'animated';
     $('target-block').hidden = s.format === 'ico';
     $('target-ico').hidden = s.format !== 'ico';
     $('targetKB').disabled = !s.targetEnabled;
@@ -391,6 +404,7 @@ export class SettingsPanel {
     const parts = [formatLabel(s.format)];
     if (fmt.quality) parts.push(`${s.quality} %`);
     if (s.targetEnabled && !ico) parts.push(`≤ ${s.targetValue} KB`);
+    if (s.format === 'gif' && s.gifMode === 'animated') parts.push(t('gif.animatedShort'));
     $('format-value').textContent = parts.join(' · ');
     $('size-value').textContent = this.sizeValue();
     const bg = noAlpha && s.background === 'transparent' ? 'white' : s.background;

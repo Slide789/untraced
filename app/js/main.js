@@ -50,6 +50,9 @@ function render() {
   const combined = state.settings.format === 'pdf' && state.settings.pdfMode === 'combined';
   $('download-pdf').hidden = !combined;
   $('download-pdf').disabled = state.busy || !results.some((i) => i.result?.jpeg);
+  const animated = state.settings.format === 'gif' && state.settings.gifMode === 'animated';
+  $('download-gif').hidden = !animated;
+  $('download-gif').disabled = state.busy || state.animating || !results.some((i) => i.result?.frame) || state.items.some(isStale);
   $('clear').disabled = state.busy || !state.items.length;
   $('empty').hidden = state.items.length > 0;
   $('dropzone').classList.toggle('is-compact', state.items.length > 0);
@@ -157,6 +160,7 @@ async function processItem(item) {
     meta: settings.meta,
     metaWritten: result.metaWritten || [],
     jpeg: result.jpeg,
+    frame: result.frame || null,
     previewBlob: result.previewBlob,
     previewUrl: result.previewBlob ? URL.createObjectURL(result.previewBlob) : null,
   };
@@ -279,6 +283,32 @@ function clearAll() {
   $('pick-files').focus();
 }
 
+/** Moves an item in the list (order of ZIP, PDF and animated GIF). */
+function placeItem(item, to) {
+  const from = state.items.indexOf(item);
+  if (from < 0 || to === from || to < 0 || to >= state.items.length) return false;
+  state.items.splice(from, 1);
+  state.items.splice(to, 0, item);
+  render();
+  announce(t('item.moved', { name: item.name, n: to + 1 }));
+  return true;
+}
+
+function moveItem(id, delta) {
+  const item = itemById(id);
+  if (!item || !placeItem(item, state.items.indexOf(item) + delta)) return;
+  const view = list.views.get(id);
+  // Keep focus on the arrow; at the end of the list use the other one.
+  const button = delta < 0 ? (view.up.disabled ? view.down : view.up) : (view.down.disabled ? view.up : view.down);
+  button.focus();
+}
+
+function moveItemTo(id, targetId) {
+  const item = itemById(id);
+  const target = itemById(targetId);
+  if (item && target) placeItem(item, state.items.indexOf(target));
+}
+
 function downloadItem(id) {
   const item = itemById(id);
   if (item?.result) downloadBlob(item.result.blob, item.outputName);
@@ -327,6 +357,8 @@ function setQualityOverride(id, value) {
 
 const list = new ExhibitList($('exhibit-list'), {
   remove: removeItem,
+  move: moveItem,
+  moveTo: moveItemTo,
   download: downloadItem,
   copy: copyItem,
   compare: compareItem,
@@ -366,10 +398,13 @@ function editItem(id) {
 setLanguage(detectLanguage(), { save: false });
 setupThemeSwitch();
 
+// Settings that change only how finished results are combined or named.
+const LIST_ONLY_KEYS = new Set(['pattern', 'preset', 'pdfMode', 'gifDelay', 'gifPlays', 'gifFit', 'gifDither']);
+
 const panel = new SettingsPanel(state.settings, (settings, changed) => {
   state.settings = settings;
   saveSettings(settings);
-  if (changed.some((k) => k !== 'pattern' && k !== 'preset' && k !== 'pdfMode')) state.settingsVersion++;
+  if (changed.some((k) => !LIST_ONLY_KEYS.has(k))) state.settingsVersion++;
   render();
 });
 state.settings = panel.settings;
@@ -388,6 +423,29 @@ $('download-zip').addEventListener('click', async () => {
 $('download-pdf').addEventListener('click', () => {
   const stamp = new Date().toISOString().slice(0, 10);
   downloadBlob(buildCombinedPdf(state.items), `untraced-${stamp}.pdf`);
+});
+
+$('download-gif').addEventListener('click', async () => {
+  const frames = state.items.filter((i) => i.result?.frame).map((i) => i.result.frame);
+  if (!frames.length) return;
+  const s = state.settings;
+  state.animating = true;
+  render();
+  announce(t('list.animating', frames.length));
+  try {
+    const { bytes } = await pool.run('animate', {
+      frames,
+      settings: { ...workerSettings(s), gifDelay: s.gifDelay, gifPlays: s.gifPlays, gifFit: s.gifFit, gifDither: s.gifDither },
+    });
+    const stamp = new Date().toISOString().slice(0, 10);
+    downloadBlob(new Blob([bytes], { type: 'image/gif' }), `untraced-${stamp}.gif`);
+  } catch (error) {
+    toast(t('list.animateFailed'));
+    console.error(error);
+  } finally {
+    state.animating = false;
+    render();
+  }
 });
 
 $('lang-toggle').addEventListener('click', () => setLanguage(getLanguage() === 'de' ? 'en' : 'de'));

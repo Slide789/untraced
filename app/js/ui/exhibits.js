@@ -52,6 +52,8 @@ export function describeTrace(trace) {
   }
 }
 
+const UP_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m3.5 10 4.5-4.5 4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
+const DOWN_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m3.5 6 4.5 4.5 4.5-4.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
 const REMOVE_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m4 4 8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.6"/></svg>';
 
 /**
@@ -78,6 +80,7 @@ export class ExhibitList {
   }
 
   sync(items, settings) {
+    this.count = items.length;
     const ids = new Set(items.map((i) => i.id));
     for (const [id, view] of this.views) {
       if (!ids.has(id)) {
@@ -115,7 +118,44 @@ export class ExhibitList {
     remove.type = 'button';
     remove.innerHTML = REMOVE_ICON;
     remove.addEventListener('click', () => this.handlers.remove(item.id));
-    head.append(no, name, sizes, saving, remove);
+    const order = el('span', 'exhibit-order');
+    const up = el('button', 'btn btn-small btn-ghost btn-icon');
+    up.type = 'button';
+    up.innerHTML = UP_ICON;
+    up.addEventListener('click', () => this.handlers.move(item.id, -1));
+    const down = el('button', 'btn btn-small btn-ghost btn-icon');
+    down.type = 'button';
+    down.innerHTML = DOWN_ICON;
+    down.addEventListener('click', () => this.handlers.move(item.id, 1));
+    order.append(up, down);
+    head.append(no, name, sizes, saving, order, remove);
+
+    // Drag the picture onto another card to change the order (mouse and pen;
+    // the arrow buttons do the same for keyboard and touch).
+    thumb.draggable = true;
+    thumb.addEventListener('dragstart', (event) => {
+      event.dataTransfer.setData('application/x-untraced-item', String(item.id));
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setDragImage(node, 24, 24);
+      node.classList.add('is-dragging');
+    });
+    thumb.addEventListener('dragend', () => node.classList.remove('is-dragging'));
+    node.addEventListener('dragover', (event) => {
+      if (!event.dataTransfer.types.includes('application/x-untraced-item')) return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.dataTransfer.dropEffect = 'move';
+      node.classList.add('is-drop-target');
+    });
+    node.addEventListener('dragleave', () => node.classList.remove('is-drop-target'));
+    node.addEventListener('drop', (event) => {
+      const from = Number(event.dataTransfer.getData('application/x-untraced-item'));
+      node.classList.remove('is-drop-target');
+      if (!from) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.handlers.moveTo(from, item.id);
+    });
 
     const status = el('p', 'status-line');
     const progress = el('div', 'item-progress');
@@ -166,7 +206,7 @@ export class ExhibitList {
     body.append(head, status, progress, warnings, traces, actions);
     node.append(thumb, body);
     return {
-      node, img, no, name, sizes, saving, remove, status, progress, warnings,
+      node, img, no, name, sizes, saving, remove, up, down, order, thumb, status, progress, warnings,
       tracesTitle, traceList, cleared, compare, edit, download, copy,
       override, overrideCheck, overrideText, overrideRange, overrideOut, traceKey: '',
     };
@@ -181,6 +221,16 @@ export class ExhibitList {
     v.no.title = t('item.exhibit', { n: number });
     v.remove.setAttribute('aria-label', t('item.removeLabel', { name: item.name }));
     v.remove.title = t('item.remove');
+    const count = this.count ?? this.root.children.length;
+    v.order.hidden = count < 2;
+    v.up.disabled = index === 0;
+    v.down.disabled = index === count - 1;
+    v.up.setAttribute('aria-label', t('item.moveUp', { name: item.name }));
+    v.down.setAttribute('aria-label', t('item.moveDown', { name: item.name }));
+    v.up.title = v.up.getAttribute('aria-label');
+    v.down.title = v.down.getAttribute('aria-label');
+    v.thumb.draggable = count > 1;
+    v.thumb.title = count > 1 ? t('item.dragHint') : '';
     if (item.thumbUrl && v.img.src !== item.thumbUrl) v.img.src = item.thumbUrl;
 
     // Sizes: before → after, and the change

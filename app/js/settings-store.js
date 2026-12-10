@@ -17,6 +17,11 @@ export const DEFAULT_SETTINGS = {
   pngMode: 'lossless',
   pngColors: 256,
   pdfMode: 'single',
+  gifMode: 'single',
+  gifDelay: 500,
+  gifPlays: 0,
+  gifFit: 'fit',
+  gifDither: false,
   metaMode: 'strip',
   metaKeep: ['date'],
   pattern: '{name}',
@@ -137,6 +142,7 @@ export function workerSettings(s, qualityOverride) {
     backgroundColor: s.backgroundColor,
     pngMode: s.pngMode,
     pngColors: Number(s.pngColors) || 256,
+    keepFrame: s.format === 'gif' && s.gifMode === 'animated',
     meta: fmt.keepMeta && s.metaMode !== 'strip' ? { mode: s.metaMode, keep: [...(s.metaKeep || [])] } : { mode: 'strip', keep: [] },
   };
 }
