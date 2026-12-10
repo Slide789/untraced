@@ -4,7 +4,9 @@
 import { FORMATS } from '../core/formats.js';
 import { computeSize } from '../core/sizing.js';
 import { fitToSize } from '../core/target-size.js';
-import { insertDate, stripMetadata } from '../core/metadata.js';
+import { stripMetadata } from '../core/metadata.js';
+import { writeMetadata } from '../core/meta-write.js';
+import { extractHeifMetadata } from '../core/heif.js';
 import { decode } from './decode.js';
 import { encode } from './encode.js';
 import { readTraces } from './metadata-read.js';
@@ -38,7 +40,7 @@ async function preview({ source, edits, geometryOnly = false }) {
   return { blob: await previewBlob(img, 2048), width: img.width, height: img.height };
 }
 
-async function processImage({ source, settings, edits, watermark, date }, progress) {
+async function processImage({ source, type, settings, edits, watermark }, progress) {
   const fmt = FORMATS[settings.format];
   let img = await decode(source);
   progress(0.15);
@@ -80,14 +82,11 @@ async function processImage({ source, settings, edits, watermark, date }, progre
   progress(0.9);
 
   let bytes = stripMetadata(result.bytes, settings.format);
-  let dateKept = false;
-  if (settings.keepDate && fmt.keepDate && date?.value) {
-    try {
-      bytes = insertDate(bytes, settings.format, date.value, date.offset);
-      dateKept = true;
-    } catch {
-      // An invalid date in the source is simply not written back.
-    }
+  let written = [];
+  if (settings.meta?.mode && settings.meta.mode !== 'strip' && source.blob) {
+    const original = new Uint8Array(await source.blob.arrayBuffer());
+    ({ bytes, written } = writeMetadata(bytes, settings.format, original, type || source.type, settings.meta,
+      { width: result.width, height: result.height }, extractHeifMetadata));
   }
 
   const response = {
@@ -97,7 +96,7 @@ async function processImage({ source, settings, edits, watermark, date }, progre
     quality: usedQuality,
     reached,
     capped: size.capped,
-    dateKept,
+    metaWritten: written,
     jpeg: result.jpeg,
   };
   // Browsers cannot show TIFF or PDF, so the comparison view gets a PNG.

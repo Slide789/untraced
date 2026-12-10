@@ -11,7 +11,7 @@ export const BUILTIN_PRESETS = [
 ];
 
 /** Settings keys that a preset stores. */
-export const PRESET_KEYS = ['format', 'quality', 'targetKB', 'resize', 'background', 'backgroundColor', 'pngMode', 'keepDate', 'pattern'];
+export const PRESET_KEYS = ['format', 'quality', 'targetKB', 'resize', 'background', 'backgroundColor', 'pngMode', 'metaMode', 'metaKeep', 'pattern'];
 
 const STORAGE_KEY = 'untraced.presets.v1';
 

@@ -1,6 +1,7 @@
 // Global settings: defaults, persistence and conversion into worker options.
 import { FORMATS } from './core/formats.js';
 import { BUILTIN_PRESETS } from './core/presets.js';
+import { META_CATEGORIES, META_MODES } from './core/meta-select.js';
 
 export const DEFAULT_SETTINGS = {
   preset: 'convert',
@@ -16,7 +17,8 @@ export const DEFAULT_SETTINGS = {
   pngMode: 'lossless',
   pngColors: 256,
   pdfMode: 'single',
-  keepDate: false,
+  metaMode: 'strip',
+  metaKeep: ['date'],
   pattern: '{name}',
   wmEnabled: false,
   wmType: 'text',
@@ -30,9 +32,30 @@ export const DEFAULT_SETTINGS = {
 
 const STORAGE_KEY = 'untraced.settings.v1';
 
-export function loadSettings() {
+/**
+ * Brings settings or presets from older versions up to date.
+ * v1.1 had a single "keep capture date" switch; it becomes "Choose" with
+ * only the date ticked.
+ */
+export function migrateMeta(obj) {
+  const out = { ...obj };
+  if ('keepDate' in out) {
+    if (!('metaMode' in out)) {
+      out.metaMode = out.keepDate ? 'select' : 'strip';
+      if (out.keepDate) out.metaKeep = ['date'];
+    }
+    delete out.keepDate;
+  }
+  if ('metaMode' in out && !META_MODES.includes(out.metaMode)) out.metaMode = 'strip';
+  if ('metaKeep' in out) {
+    out.metaKeep = Array.isArray(out.metaKeep) ? out.metaKeep.filter((c) => META_CATEGORIES.includes(c)) : [];
+  }
+  return out;
+}
+
+export function loadSettings(storage = globalThis.localStorage) {
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+    const saved = migrateMeta(JSON.parse(storage?.getItem(STORAGE_KEY) || '{}'));
     const merged = { ...structuredClone(DEFAULT_SETTINGS), ...saved };
     if (!FORMATS[merged.format]) merged.format = DEFAULT_SETTINGS.format;
     return merged;
@@ -60,13 +83,15 @@ export function toPreset(s) {
     background: s.background,
     backgroundColor: s.backgroundColor,
     pngMode: s.pngMode,
-    keepDate: s.keepDate,
+    metaMode: s.metaMode,
+    metaKeep: [...(s.metaKeep || [])],
     pattern: s.pattern,
   };
 }
 
 /** Applies a preset (built-in or saved) on top of the current settings. */
-export function applyPreset(settings, preset) {
+export function applyPreset(settings, rawPreset) {
+  const preset = migrateMeta(rawPreset);
   const next = { ...settings };
   if (preset.format) next.format = preset.format;
   if (preset.quality != null) next.quality = preset.quality;
@@ -79,8 +104,8 @@ export function applyPreset(settings, preset) {
     if (preset.resize.mode === 'upscale') next.upscaleFactor = preset.resize.value;
     else if (preset.resize.value) next.resizeValue = preset.resize.value;
   }
-  for (const key of ['background', 'backgroundColor', 'pngMode', 'keepDate', 'pattern']) {
-    if (key in preset) next[key] = preset[key];
+  for (const key of ['background', 'backgroundColor', 'pngMode', 'metaMode', 'metaKeep', 'pattern']) {
+    if (key in preset) next[key] = structuredClone(preset[key]);
   }
   return next;
 }
@@ -112,7 +137,7 @@ export function workerSettings(s, qualityOverride) {
     backgroundColor: s.backgroundColor,
     pngMode: s.pngMode,
     pngColors: Number(s.pngColors) || 256,
-    keepDate: s.keepDate && fmt.keepDate,
+    meta: fmt.keepMeta && s.metaMode !== 'strip' ? { mode: s.metaMode, keep: [...(s.metaKeep || [])] } : { mode: 'strip', keep: [] },
   };
 }
 

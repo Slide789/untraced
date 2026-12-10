@@ -19,7 +19,7 @@ const clean = (v) => (typeof v === 'string' ? v.replace(/\0+$/, '').trim() : v =
 /**
  * @param {object|undefined} meta exifr output (segments: ifd0, exif, gps, xmp, iptc)
  * @param {string[]} blocks names of other metadata blocks (e.g. "XMP", "ICC profile")
- * @returns {{kind: 'location'|'camera'|'date'|'software'|'other', [k: string]: any}[]}
+ * @returns {{kind: 'location'|'camera'|'date'|'software'|'author'|'other', [k: string]: any}[]}
  */
 export function buildTraces(meta = {}, blocks = []) {
   const ifd0 = meta.ifd0 || {};
@@ -50,9 +50,10 @@ export function buildTraces(meta = {}, blocks = []) {
   const software = clean(ifd0.Software) || clean(ifd0.HostComputer) || clean(exif.Software);
   if (software) traces.push({ kind: 'software', value: software });
 
+  const author = [clean(ifd0.Artist), clean(ifd0.Copyright)].filter(Boolean);
+  if (author.length) traces.push({ kind: 'author', value: author.join(' · ') });
+
   const other = new Set(blocks);
-  if (clean(ifd0.Artist)) other.add('Author');
-  if (clean(ifd0.Copyright)) other.add('Copyright');
   if (meta.xmp && Object.keys(meta.xmp).length) other.add('XMP');
   if (meta.iptc && Object.keys(meta.iptc).length) other.add('IPTC');
   const remainingExif = Object.keys(ifd0).length + Object.keys(exif).length;

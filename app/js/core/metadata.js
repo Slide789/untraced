@@ -3,8 +3,9 @@
 // untraced re-encodes every image from raw pixels, so encoder output carries
 // no metadata to begin with. The strip functions are a second line of
 // defence: they run on every output and drop any metadata segment that might
-// have slipped in. The insert functions write back a minimal EXIF block that
-// only contains the capture date, when the user asks to keep it.
+// have slipped in. The insert functions write metadata back when the user
+// chose to keep some (see core/meta-select.js): a freshly built EXIF block,
+// and with "Keep all" also cleaned XMP and IPTC.
 import { ByteWriter, concat, textEncoder } from './bytes.js';
 import { crc32 } from './crc32.js';
 
@@ -100,16 +101,25 @@ export function stripJpeg(bytes) {
   return concat([new Uint8Array([0xff, 0xd8]), ...keep.map((s) => s.data), rest]);
 }
 
+/**
+ * Inserts an APPn segment after the JFIF header and after any APPn segment
+ * already there, so EXIF comes first, then XMP, then IPTC.
+ */
+function insertJpegApp(bytes, marker, payload) {
+  const { segments, rest } = jpegSegments(bytes);
+  const length = 2 + payload.length;
+  if (length > 0xffff) throw new Error('Metadata segment too large');
+  const segment = concat([new Uint8Array([0xff, marker, length >> 8, length & 0xff]), payload]);
+  let at = 0;
+  segments.forEach((s, i) => { if (s.marker >= 0xe0 && s.marker <= 0xef) at = i + 1; });
+  const parts = segments.map((s) => s.data);
+  parts.splice(at, 0, segment);
+  return concat([new Uint8Array([0xff, 0xd8]), ...parts, rest]);
+}
+
 /** Inserts an EXIF APP1 segment (after a JFIF header, if present). */
 export function insertJpegExif(bytes, tiff) {
-  const { segments, rest } = jpegSegments(bytes);
-  const payloadLength = 2 + EXIF_HEADER.length + tiff.length;
-  if (payloadLength > 0xffff) throw new Error('EXIF block too large');
-  const app1 = concat([new Uint8Array([0xff, 0xe1, payloadLength >> 8, payloadLength & 0xff]), EXIF_HEADER, tiff]);
-  const at = segments.length && isJfif(segments[0]) ? 1 : 0;
-  const parts = segments.map((s) => s.data);
-  parts.splice(at, 0, app1);
-  return concat([new Uint8Array([0xff, 0xd8]), ...parts, rest]);
+  return insertJpegApp(bytes, 0xe1, concat([EXIF_HEADER, tiff]));
 }
 
 /* ----------------------------------------------------------------- PNG -- */
@@ -222,28 +232,32 @@ export function stripWebp(bytes) {
   return buildWebp(chunks);
 }
 
-/** Adds an EXIF chunk, converting a simple WebP into the extended format. */
-export function insertWebpExif(bytes, tiff) {
-  let chunks = riffChunks(bytes).filter((c) => c.type !== 'EXIF');
+/** Adds an EXIF or XMP chunk, converting a simple WebP into the extended format. */
+function insertWebpChunk(bytes, type, payload, flag) {
+  let chunks = riffChunks(bytes).filter((c) => c.type !== type);
   const info = webpInfo(chunks);
   let vp8x = chunks.find((c) => c.type === 'VP8X');
   if (!vp8x) {
-    const payload = new Uint8Array(10);
+    const header = new Uint8Array(10);
     const w1 = info.width - 1, h1 = info.height - 1;
-    payload.set([w1 & 0xff, (w1 >> 8) & 0xff, (w1 >> 16) & 0xff, h1 & 0xff, (h1 >> 8) & 0xff, (h1 >> 16) & 0xff], 4);
-    if (info.alpha) payload[0] |= VP8X_ALPHA;
-    vp8x = { type: 'VP8X', payload };
+    header.set([w1 & 0xff, (w1 >> 8) & 0xff, (w1 >> 16) & 0xff, h1 & 0xff, (h1 >> 8) & 0xff, (h1 >> 16) & 0xff], 4);
+    if (info.alpha) header[0] |= VP8X_ALPHA;
+    vp8x = { type: 'VP8X', payload: header };
     chunks = [vp8x, ...chunks];
   } else {
     vp8x.payload = vp8x.payload.slice();
   }
-  vp8x.payload[0] |= VP8X_EXIF;
-  // EXIF goes after the image data, before XMP.
-  const xmpAt = chunks.findIndex((c) => c.type === 'XMP ');
-  const exifChunk = { type: 'EXIF', payload: tiff };
-  if (xmpAt >= 0) chunks.splice(xmpAt, 0, exifChunk);
-  else chunks.push(exifChunk);
+  vp8x.payload[0] |= flag;
+  // Metadata goes after the image data: EXIF first, then XMP.
+  const chunk = { type, payload };
+  const xmpAt = type === 'EXIF' ? chunks.findIndex((c) => c.type === 'XMP ') : -1;
+  if (xmpAt >= 0) chunks.splice(xmpAt, 0, chunk);
+  else chunks.push(chunk);
   return buildWebp(chunks);
+}
+
+export function insertWebpExif(bytes, tiff) {
+  return insertWebpChunk(bytes, 'EXIF', tiff, VP8X_EXIF);
 }
 
 /* -------------------------------------------------------------- generic -- */
@@ -258,11 +272,155 @@ export function stripMetadata(bytes, format) {
 
 /** Writes the capture date into a JPEG, PNG or WebP file. */
 export function insertDate(bytes, format, date, offset) {
-  const tiff = buildDateExif(date, offset);
+  return insertExif(bytes, format, buildDateExif(date, offset));
+}
+
+/** Writes an EXIF (TIFF) block into a JPEG, PNG or WebP file. */
+export function insertExif(bytes, format, tiff) {
   if (format === 'jpg') return insertJpegExif(bytes, tiff);
   if (format === 'png') return insertPngExif(bytes, tiff);
   if (format === 'webp') return insertWebpExif(bytes, tiff);
-  throw new Error(`Cannot write a date into ${format}`);
+  throw new Error(`Cannot write metadata into ${format}`);
+}
+
+const XMP_JPEG_ID = textEncoder.encode('http://ns.adobe.com/xap/1.0/\0');
+const XMP_PNG_KEYWORD = 'XML:com.adobe.xmp';
+
+/** Writes an XMP packet (UTF-8 bytes) into a JPEG, PNG or WebP file. */
+export function insertXmp(bytes, format, xmp) {
+  if (format === 'jpg') return insertJpegApp(bytes, 0xe1, concat([XMP_JPEG_ID, xmp]));
+  if (format === 'webp') return insertWebpChunk(bytes, 'XMP ', xmp, VP8X_XMP);
+  if (format === 'png') {
+    // iTXt: keyword, NUL, no compression, empty language and translated keyword.
+    const payload = concat([textEncoder.encode(XMP_PNG_KEYWORD), new Uint8Array([0, 0, 0, 0, 0]), xmp]);
+    const chunks = pngChunks(bytes);
+    const parts = chunks.map((c) => c.data);
+    parts.splice(1, 0, pngChunk('iTXt', payload));
+    return concat([PNG_SIGNATURE, ...parts]);
+  }
+  throw new Error(`Cannot write XMP into ${format}`);
+}
+
+const PHOTOSHOP_ID = textEncoder.encode('Photoshop 3.0\0');
+
+/** Writes Photoshop image resources (IPTC only, see extractIptc) into a JPEG. */
+export function insertIptc(bytes, resources) {
+  return insertJpegApp(bytes, 0xed, concat([PHOTOSHOP_ID, resources]));
+}
+
+/* ------------------------------------------------------------- extract -- */
+
+const startsWith = (bytes, prefix, at = 0) => prefix.every((b, i) => bytes[at + i] === b);
+
+/**
+ * Finds the EXIF (TIFF) block of a file.
+ * @param {Uint8Array} bytes the original file
+ * @param {string} type sniffed type
+ * @param {(bytes: Uint8Array) => {exif: Uint8Array|null}} [heif] HEIF reader, for heic/avif
+ * @returns {Uint8Array|null} starting at the TIFF header
+ */
+export function extractTiff(bytes, type, heif) {
+  try {
+    if (type === 'jpg') {
+      const seg = jpegSegments(bytes).segments.find((s) => s.marker === 0xe1 && startsWith(s.data, [...EXIF_HEADER], 4));
+      return seg ? seg.data.subarray(10) : null;
+    }
+    if (type === 'png') {
+      const chunk = pngChunks(bytes).find((c) => c.type === 'eXIf');
+      return chunk ? chunk.data.subarray(8, chunk.data.length - 4) : null;
+    }
+    if (type === 'webp') {
+      const chunk = riffChunks(bytes).find((c) => c.type === 'EXIF');
+      if (!chunk) return null;
+      return startsWith(chunk.payload, [...EXIF_HEADER]) ? chunk.payload.subarray(6) : chunk.payload;
+    }
+    if (type === 'tiff') return bytes;
+    if ((type === 'heic' || type === 'avif') && heif) return heif(bytes).exif;
+  } catch {
+    // A damaged file keeps nothing.
+  }
+  return null;
+}
+
+const td = new TextDecoder();
+
+/** Finds the XMP packet of a file, as UTF-8 bytes. */
+export function extractXmp(bytes, type, heif) {
+  try {
+    if (type === 'jpg') {
+      const seg = jpegSegments(bytes).segments.find((s) => s.marker === 0xe1 && startsWith(s.data, [...XMP_JPEG_ID], 4));
+      return seg ? seg.data.subarray(4 + XMP_JPEG_ID.length) : null;
+    }
+    if (type === 'png') {
+      for (const c of pngChunks(bytes)) {
+        if (c.type !== 'iTXt') continue;
+        const payload = c.data.subarray(8, c.data.length - 4);
+        if (td.decode(payload.subarray(0, XMP_PNG_KEYWORD.length)) !== XMP_PNG_KEYWORD || payload[XMP_PNG_KEYWORD.length] !== 0) continue;
+        if (payload[XMP_PNG_KEYWORD.length + 1] !== 0) return null; // compressed: not supported
+        let p = XMP_PNG_KEYWORD.length + 3;
+        p = payload.indexOf(0, p) + 1; // language
+        p = payload.indexOf(0, p) + 1; // translated keyword
+        return p > 0 ? payload.subarray(p) : null;
+      }
+      return null;
+    }
+    if (type === 'webp') return riffChunks(bytes).find((c) => c.type === 'XMP ')?.payload || null;
+    if ((type === 'heic' || type === 'avif') && heif) return heif(bytes).xmp;
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+/**
+ * Removes from an XMP packet what no longer fits the new image: embedded
+ * thumbnails and the orientation and pixel size of the old file.
+ * @param {Uint8Array} xmp
+ * @returns {Uint8Array|null}
+ */
+export function cleanXmp(xmp) {
+  let text = td.decode(xmp);
+  if (!/<x:xmpmeta|<rdf:RDF/.test(text)) return null;
+  const props = ['xmp:Thumbnails', 'xap:Thumbnails', 'tiff:Orientation', 'tiff:ImageWidth', 'tiff:ImageLength', 'exif:PixelXDimension', 'exif:PixelYDimension', 'photoshop:History'];
+  for (const prop of props) {
+    const name = prop.replace(':', '\\:');
+    text = text.replace(new RegExp(`<${name}\\b[^>]*/>`, 'g'), '');
+    text = text.replace(new RegExp(`<${name}\\b[^>]*>[\\s\\S]*?</${name}>`, 'g'), '');
+    text = text.replace(new RegExp(`\\s${name}="[^"]*"`, 'g'), '');
+  }
+  return textEncoder.encode(text);
+}
+
+/**
+ * Collects the IPTC record of a JPEG. Photoshop stores it among other image
+ * resources, some of which are thumbnails; only resource 0x0404 (IPTC) is kept.
+ * @returns {Uint8Array|null} resource blocks ready for insertIptc
+ */
+export function extractIptc(bytes, type) {
+  if (type !== 'jpg') return null;
+  try {
+    const kept = [];
+    for (const seg of jpegSegments(bytes).segments) {
+      if (seg.marker !== 0xed || !startsWith(seg.data, [...PHOTOSHOP_ID], 4)) continue;
+      const data = seg.data.subarray(4 + PHOTOSHOP_ID.length);
+      const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+      let p = 0;
+      while (p + 12 <= data.length && td.decode(data.subarray(p, p + 4)) === '8BIM') {
+        const id = view.getUint16(p + 4);
+        const nameLength = data[p + 6];
+        let q = p + 6 + 1 + nameLength;
+        if ((1 + nameLength) & 1) q++; // the Pascal name is padded to an even length
+        const size = view.getUint32(q);
+        const end = q + 4 + size + (size & 1);
+        if (end > data.length + 1) break;
+        if (id === 0x0404) kept.push(data.subarray(p, Math.min(end, data.length)));
+        p = end;
+      }
+    }
+    return kept.length ? concat(kept) : null;
+  } catch {
+    return null;
+  }
 }
 
 /* ------------------------------------------------------------ inventory -- */

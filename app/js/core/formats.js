@@ -4,15 +4,15 @@
 //        'binary' = each pixel is either fully transparent or opaque (GIF)
 //        'none'   = no transparency; the background colour is filled in
 export const FORMATS = {
-  jpg:  { ext: 'jpg',  mime: 'image/jpeg',      alpha: 'none',   quality: true,  lossy: true,  keepDate: true,  preview: true },
-  png:  { ext: 'png',  mime: 'image/png',       alpha: 'full',   quality: false, lossy: false, keepDate: true,  preview: true },
-  webp: { ext: 'webp', mime: 'image/webp',      alpha: 'full',   quality: true,  lossy: true,  keepDate: true,  preview: true },
-  avif: { ext: 'avif', mime: 'image/avif',      alpha: 'full',   quality: true,  lossy: true,  keepDate: false, preview: true },
-  gif:  { ext: 'gif',  mime: 'image/gif',       alpha: 'binary', quality: false, lossy: false, keepDate: false, preview: true },
-  bmp:  { ext: 'bmp',  mime: 'image/bmp',       alpha: 'none',   quality: false, lossy: false, keepDate: false, preview: true },
-  tiff: { ext: 'tiff', mime: 'image/tiff',      alpha: 'full',   quality: false, lossy: false, keepDate: false, preview: false },
-  ico:  { ext: 'ico',  mime: 'image/x-icon',    alpha: 'full',   quality: false, lossy: false, keepDate: false, preview: true },
-  pdf:  { ext: 'pdf',  mime: 'application/pdf', alpha: 'none',   quality: true,  lossy: true,  keepDate: false, preview: false },
+  jpg:  { ext: 'jpg',  mime: 'image/jpeg',      alpha: 'none',   quality: true,  lossy: true,  keepMeta: true,  preview: true },
+  png:  { ext: 'png',  mime: 'image/png',       alpha: 'full',   quality: false, lossy: false, keepMeta: true,  preview: true },
+  webp: { ext: 'webp', mime: 'image/webp',      alpha: 'full',   quality: true,  lossy: true,  keepMeta: true,  preview: true },
+  avif: { ext: 'avif', mime: 'image/avif',      alpha: 'full',   quality: true,  lossy: true,  keepMeta: false, preview: true },
+  gif:  { ext: 'gif',  mime: 'image/gif',       alpha: 'binary', quality: false, lossy: false, keepMeta: false, preview: true },
+  bmp:  { ext: 'bmp',  mime: 'image/bmp',       alpha: 'none',   quality: false, lossy: false, keepMeta: false, preview: true },
+  tiff: { ext: 'tiff', mime: 'image/tiff',      alpha: 'full',   quality: false, lossy: false, keepMeta: false, preview: false },
+  ico:  { ext: 'ico',  mime: 'image/x-icon',    alpha: 'full',   quality: false, lossy: false, keepMeta: false, preview: true },
+  pdf:  { ext: 'pdf',  mime: 'application/pdf', alpha: 'none',   quality: true,  lossy: true,  keepMeta: false, preview: false },
 };
 
 export const FORMAT_IDS = Object.keys(FORMATS);
