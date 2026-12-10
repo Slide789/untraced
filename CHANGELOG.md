@@ -4,6 +4,27 @@ All notable changes to this project. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] – 2026-12-10
+
+### Added
+
+- Dark mode. It follows the system by default; the header has a switch for
+  system, light and dark, and the choice is remembered.
+- Choice of what happens to metadata: "Remove all" (default), "Choose" (capture
+  date, camera and lens, author and copyright, software, location) or "Keep
+  all". Works for JPG, PNG and WebP. Embedded thumbnails, maker notes and colour
+  profiles are always removed; "Choose" never keeps serial numbers.
+- Each trace shows whether it was removed or kept; the summary counts both.
+
+### Changed
+
+- More compact and cleaner layout with the same evidence look: smaller header,
+  format and compression in one card, rarely used settings (size, background,
+  watermark, file name) in collapsible sections that remember their state, a
+  smaller drop zone once images are added, compact image cards and summary
+  tiles. On phones the download bar stays at the bottom of the screen.
+- "Keep capture date" from v1.1 becomes "Choose" with only the capture date.
+
 ## [1.1.0] – 2026-12-09
 
 ### Added
@@ -33,5 +54,6 @@ All notable changes to this project. The format follows
 - Installable PWA with offline support, share target and file handling.
 - English and German interface.
 
+[1.2.0]: https://github.com/Slide789/untraced/releases/tag/v1.2.0
 [1.1.0]: https://github.com/Slide789/untraced/releases/tag/v1.1.0
 [1.0.0]: https://github.com/Slide789/untraced/releases/tag/v1.0.0

@@ -9,7 +9,10 @@ oder die Aufnahmezeit, und entfernt sie.
 
 **Live:** https://slide789.github.io/untraced/ · [English](README.md)
 
-![untraced: ein HEIC-Foto mit fünf gefundenen und durchgestrichenen Spuren, Zusammenfassung „1 of 2 photos contained a location – removed“](docs/screenshot.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-dark.png">
+  <img src="docs/screenshot.png" alt="untraced: ein HEIC-Foto mit fünf gefundenen und durchgestrichenen Spuren, Zusammenfassung „1 of 2 photos contained a location – removed“">
+</picture>
 
 Gedacht ist untraced für alle, die mit dem Handy fotografieren und die Bilder
 am Computer weiterverwenden:
@@ -57,10 +60,21 @@ Website und Favicon, dazu eigene Voreinstellungen (im Browser gespeichert).
 **Spuren (Metadaten)**: untraced listet auf, was es findet, nummeriert wie
 Beweis-Marker: Standort (mit einem OpenStreetMap-Link, der sich erst auf Klick
 öffnet), Kamera und Objektiv, Aufnahmedatum, Software und weitere Daten wie
-XMP, IPTC oder ICC-Profile. Standardmäßig wird alles entfernt. Auf Wunsch wird
-das Aufnahmedatum bei JPG, PNG und WebP wieder hineingeschrieben; der Standort
-wird immer entfernt. Hochkantfotos bleiben richtig herum, weil die
-EXIF-Ausrichtung in die Pixel übernommen wird.
+XMP, IPTC oder ICC-Profile. Du entscheidest, was damit passiert:
+
+- **Alle entfernen** (Standard): Nichts bleibt erhalten.
+- **Auswählen**: Behalte nur Aufnahmedatum, Kamera und Objektiv, Urheber und
+  Copyright, Software und, wenn du es wirklich willst, den Standort. Alles
+  andere, auch Seriennummern, wird entfernt.
+- **Alle behalten**: Die Metadaten bleiben, auch Standort und Seriennummern.
+  Eingebettete Vorschaubilder (die noch zeigen können, was du zugeschnitten
+  oder geschwärzt hast), Herstellerdaten und Farbprofile werden trotzdem
+  entfernt.
+
+Metadaten behalten geht bei JPG, PNG und WebP; bei anderen Formaten wird immer
+alles entfernt. Jede Spur ist als entfernt oder behalten markiert.
+Hochkantfotos bleiben richtig herum, weil die EXIF-Ausrichtung in die Pixel
+übernommen wird.
 
 **Bearbeiten** (pro Bild): frei zuschneiden oder auf 1:1, 4:5, 3:2, 16:9, 9:16
 oder das Passbildformat 35 × 45 mm (nur das Format, ohne biometrische
@@ -82,7 +96,8 @@ Umbenennen nach Mustern wie `{name}`, `{n}`, `{date}`, `{width}` und
 `{height}`. Doppelte Namen im ZIP werden automatisch durchnummeriert.
 
 **Funktioniert offline** als installierbare App (PWA). Oberfläche auf Englisch
-und Deutsch, passend zur Browsersprache.
+und Deutsch, passend zur Browsersprache. Hell- und Dunkelmodus folgen deinem
+System, oder du wählst einen im Kopfbereich.
 
 ## Datenschutz
 
@@ -99,18 +114,20 @@ und Deutsch, passend zur Browsersprache.
 - **Metadaten verschwinden durch Neukodieren.** Jedes Bild wird in Pixel
   zerlegt und neu kodiert, die neue Datei enthält also nur, was untraced
   hineinschreibt. Zur Sicherheit werden Metadatenblöcke danach noch einmal aus
-  der Ausgabe entfernt.
+  der Ausgabe entfernt. Nur wenn du Metadaten behalten willst, werden sie
+  wieder hineingeschrieben, neu aufgebaut aus den gewählten Originalfeldern.
 - **Hosting:** Die Seite wird von GitHub Pages ausgeliefert. GitHub speichert
   dabei aus Sicherheitsgründen die IP-Adressen der Besucher (siehe
   [GitHub General Privacy Statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement)).
   Die App hat einen Datenschutzhinweis im Kopfbereich.
-- Einstellungen, Voreinstellungen und die Sprachwahl liegen im lokalen
+- Einstellungen, Voreinstellungen, Sprache, Farbschema und welche Bereiche der
+  Einstellungen offen sind, liegen im lokalen
   Speicher deines Browsers und nirgendwo sonst.
 
 ## So funktioniert es
 
 ```
-Datei ─► Typ erkennen ─► dekodieren ─► drehen ─► skalieren ─► Transparenz füllen ─► kodieren ─► Metadaten entfernen ─► (Datum schreiben) ─► Download / ZIP
+Datei ─► Typ erkennen ─► dekodieren ─► drehen ─► skalieren ─► Transparenz füllen ─► kodieren ─► Metadaten entfernen ─► (gewählte Metadaten schreiben) ─► Download / ZIP
 ```
 
 1. **Typ erkennen**: Die ersten Bytes verraten das echte Format, eine HEIC-Datei
@@ -122,8 +139,9 @@ Datei ─► Typ erkennen ─► dekodieren ─► drehen ─► skalieren ─�
 3. **Verarbeitung** in einem Pool von Web Workers, damit die Seite auch bei
    Dutzenden Fotos flüssig bleibt.
 4. **Kodieren** mit WebAssembly-Versionen der Codecs, die auch hinter Squoosh
-   stecken (über jSquash). ZIP, PDF, ICO, BMP und den EXIF-Datumsblock schreibt
-   untraced mit eigenen kleinen Modulen.
+   stecken (über jSquash). ZIP, PDF, ICO, BMP und die Metadaten, die du
+   behalten willst (EXIF, XMP, IPTC), schreibt untraced mit eigenen kleinen
+   Modulen.
 5. **Zielgröße**: Eine Binärsuche über die Qualität findet in etwa sieben
    Durchläufen die höchste Qualität, die passt. Ist selbst die niedrigste
    Qualität zu groß, wird das Bild anhand des Größenverhältnisses verkleinert.
@@ -160,6 +178,8 @@ sich der Offline-Modus testen.
 Die Testbilder in `tests/fixtures` sind erzeugt, nicht fotografiert:
 `python scripts/fixtures/make_fixtures.py` (braucht `pip install pillow pillow-heif`)
 legt sie an, auch eine HEIC-Datei mit GPS-Daten.
+`python scripts/fixtures/full_traces.py` erzeugt `traces-full.jpg` mit allen
+Arten von Metadaten für die Tests der Metadaten-Modi.
 
 Bei jedem Push laufen die Tests in GitHub Actions; Pushes auf `main` werden auf
 GitHub Pages veröffentlicht.
@@ -185,10 +205,10 @@ GitHub Pages veröffentlicht.
 
 - **v1.0** – Umwandeln, Komprimieren, Größe ändern, Metadaten entfernen, PWA ✓
 - **v1.1** – Bearbeiten: Zuschneiden, Drehen, Schwärzen, Wasserzeichen ✓
-- **v1.2** – geplant:
-  - mehrere Bilder → animiertes GIF
-  - Video → GIF (MP4 und WebM, mit Längenlimit)
-  - Hintergrund entfernen mit einem lokalen KI-Modell (Apache-2.0, nur bei Bedarf geladen)
+- **v1.2** – kompakteres Design, Dunkelmodus, Wahl beim Behalten von Metadaten ✓
+- **v1.3** – geplant: mehrere Bilder → animiertes GIF
+- **Später** – Video → GIF (MP4 und WebM, mit Längenlimit) und Hintergrund
+  entfernen mit einem lokalen KI-Modell (Apache-2.0, nur bei Bedarf geladen)
 
 ## Lizenz
 

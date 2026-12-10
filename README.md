@@ -9,7 +9,10 @@ removes them.
 
 **Live:** https://slide789.github.io/untraced/ · [Deutsch](README.de.md)
 
-![untraced: a HEIC photo with five traces found and struck through, summary "1 of 2 photos contained a location – removed"](docs/screenshot.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-dark.png">
+  <img src="docs/screenshot.png" alt="untraced: a HEIC photo with five traces found and struck through, summary &quot;1 of 2 photos contained a location – removed&quot;">
+</picture>
 
 It is made for people who take photos with their phone and use them on a
 computer:
@@ -55,9 +58,19 @@ Website and Favicon, plus your own presets (stored in your browser).
 **Traces (metadata)**: untraced lists what it finds, numbered like evidence
 markers: location (with an OpenStreetMap link that only opens when you click
 it), camera and lens, capture date, software, and other data such as XMP, IPTC
-or ICC profiles. All of it is removed by default. If you want, the capture date
-is written back for JPG, PNG and WebP; the location is always removed. Portrait
-photos stay upright because the EXIF orientation is applied to the pixels.
+or ICC profiles. You decide what happens to them:
+
+- **Remove all** (the default): nothing is kept.
+- **Choose**: keep only the capture date, camera and lens, author and
+  copyright, software and, if you really want, the location. Everything else,
+  including serial numbers, is removed.
+- **Keep all**: the metadata stays, including location and serial numbers.
+  Embedded preview images (which can still show what you cropped or covered),
+  maker notes and colour profiles are removed even then.
+
+Keeping metadata works for JPG, PNG and WebP; other formats always have
+everything removed. Each trace is marked as removed or kept. Portrait photos
+stay upright because the EXIF orientation is applied to the pixels.
 
 **Edit** (per image): crop freely or to 1:1, 4:5, 3:2, 16:9, 9:16 or the
 35 × 45 mm passport format (only the format; there is no biometric check),
@@ -78,7 +91,8 @@ patterns like `{name}`, `{n}`, `{date}`, `{width}` and `{height}`. Duplicate
 names in the ZIP are numbered automatically.
 
 **Works offline** as an installable app (PWA). English and German interface,
-picked from your browser language.
+picked from your browser language. Light and dark mode follow your system, or
+you pick one in the header.
 
 ## Privacy
 
@@ -94,18 +108,20 @@ picked from your browser language.
 - **Metadata is removed by re-encoding.** Every image is decoded to pixels and
   encoded again, so the new file only contains what untraced writes into it.
   As a second line of defence, metadata blocks are stripped from the encoder's
-  output again before you get the file.
+  output again before you get the file. Only if you choose to keep metadata is
+  it written back, rebuilt from the original fields you picked.
 - **Hosting:** the site is served by GitHub Pages, which logs visitors' IP
   addresses for security purposes (see the
   [GitHub General Privacy Statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement)).
   The app has a privacy notice in its header.
-- Settings, presets and your language choice are stored in your browser's
+- Settings, presets, your language, the colour scheme and which settings
+  sections are open are stored in your browser's
   local storage and nowhere else.
 
 ## How it works
 
 ```
-File ─► detect type ─► decode ─► orient ─► resize ─► fill transparency ─► encode ─► strip metadata ─► (write date) ─► download / ZIP
+File ─► detect type ─► decode ─► orient ─► resize ─► fill transparency ─► encode ─► strip metadata ─► (write chosen metadata) ─► download / ZIP
          (magic bytes)  browser,    EXIF      pica       white / black /     MozJPEG, OxiPNG,   own JPEG/PNG/
                         libheif,    rotation  Lanczos    custom colour       libwebp, libavif,  WebP parsers
                         UTIF.js                                              own BMP/ICO/PDF
@@ -120,8 +136,8 @@ File ─► detect type ─► decode ─► orient ─► resize ─► fill tr
 3. **Processing** happens in a pool of Web Workers, so the page stays
    responsive while dozens of photos are converted.
 4. **Encoding** uses WebAssembly builds of the codecs that also power
-   Squoosh (via jSquash). ZIP, PDF, ICO, BMP and the EXIF date block are
-   written by untraced's own small modules.
+   Squoosh (via jSquash). ZIP, PDF, ICO, BMP and the metadata you choose to keep
+   (EXIF, XMP, IPTC) are written by untraced's own small modules.
 5. **Target size**: a binary search over the quality finds the highest quality
    that fits in about seven encodes. If even the lowest quality is too big, the
    image is scaled down using the size ratio as an estimate.
@@ -157,6 +173,8 @@ immediately; add `?sw` to the URL to test offline mode.
 The test images in `tests/fixtures` are generated, not photographed:
 `python scripts/fixtures/make_fixtures.py` (needs `pip install pillow pillow-heif`)
 creates them, including a HEIC file with GPS data.
+`python scripts/fixtures/full_traces.py` builds `traces-full.jpg`, which has
+every kind of metadata for the tests of the metadata modes.
 
 Every push runs the tests on GitHub Actions; pushes to `main` are deployed to
 GitHub Pages.
@@ -181,10 +199,10 @@ GitHub Pages.
 
 - **v1.0** – conversion, compression, resizing, metadata removal, PWA ✓
 - **v1.1** – editing: crop, rotate, redact, watermark ✓
-- **v1.2** – planned:
-  - several images → animated GIF
-  - video → GIF (MP4 and WebM, with a length limit)
-  - background removal with a local AI model (Apache-2.0 licensed, loaded only on demand)
+- **v1.2** – compact redesign, dark mode, choice to keep metadata ✓
+- **v1.3** – planned: several images → animated GIF
+- **Later** – video → GIF (MP4 and WebM, with a length limit) and background
+  removal with a local AI model (Apache-2.0 licensed, loaded only on demand)
 
 ## License
 

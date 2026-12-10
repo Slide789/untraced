@@ -19,16 +19,17 @@ build step) that converts and cleans images entirely in the browser.
   and encoded again, so metadata cannot survive by accident. A Content
   Security Policy forbids network requests to other servers, and a test checks
   that none happen.
-- The binary formats that are simple enough (ZIP, PDF, ICO, BMP, the EXIF date
-  block) are written by small, unit-tested modules of its own.
+- The binary formats that are simple enough (ZIP, PDF, ICO, BMP, the EXIF,
+  XMP and IPTC blocks the user chooses to keep) are written by small, unit-tested modules of its own.
 
 ## Folder structure
 
 ```
 app/                        the website, deployed as-is to GitHub Pages
   index.html                markup with data-i18n attributes, CSP meta tag
-  css/app.css               the whole design system ("Spurensicherung")
+  css/app.css               the whole design system ("Spurensicherung"), light and dark tokens
   js/
+    theme.js                classic script in <head>: sets the saved colour scheme before first paint
     main.js                 entry point: state, wiring, conversion queue
     i18n.js, locales/       English/German strings, language detection
     settings-store.js       default settings, persistence, worker options
@@ -42,7 +43,10 @@ app/                        the website, deployed as-is to GitHub Pages
       redact.js             black bar, pixelate and blur on raw RGBA (v1.1)
       sizing.js             output dimensions, upscale limits
       target-size.js        binary search for a file size limit
-      metadata.js           strip and write metadata (JPEG/PNG/WebP)
+      metadata.js           strip, extract and insert metadata blocks (JPEG/PNG/WebP)
+      exif-rewrite.js       parse a TIFF/EXIF block into entries and build a new one (v1.2)
+      meta-select.js        metadata modes and which tags each category keeps (v1.2)
+      meta-write.js         writes the chosen EXIF/XMP/IPTC into the output (v1.2)
       heif.js               find EXIF/XMP inside HEIC files
       traces.js             turn metadata into user-facing "traces"
       zip.js, pdf.js, ico.js, bmp.js, crc32.js, bytes.js, rename.js, presets.js
@@ -72,11 +76,11 @@ the main thread.
    and MIME types are not trusted: phones happily save HEIC files as `.jpg`.
 2. **Inspecting** (`worker inspect`). The worker reads the metadata
    (`metadata-read.js` with exifr) and turns it into traces (`core/traces.js`):
-   location, camera, date, software, other. It also decodes the image once to
+   location, camera, date, software, author, other. It also decodes the image once to
    get the real, oriented dimensions and a thumbnail.
 3. **Converting** (`worker process`), in this order:
    decode → edits (rotate/flip/straighten, redact, crop) → resize → watermark → fill transparency →
-   encode (with target size search) → strip metadata → optionally write date.
+   encode (with target size search) → strip metadata → write the chosen metadata (unless "Remove all").
 4. **Result**. The bytes are transferred (not copied) back to the main thread,
    wrapped in a `Blob` and shown with before/after numbers. The trace list is
    struck through, one trace after another, and the summary appears.
@@ -95,23 +99,45 @@ drops every segment that is not needed to display the image:
 - **WebP**: rebuilds the RIFF container without `EXIF`, `XMP ` and `ICCP`
   chunks and clears their flags in the `VP8X` header.
 
-### Writing back only the capture date
+### Keeping metadata on request (v1.2)
 
-`buildDateExif` (`core/metadata.js`) writes a minimal TIFF structure by hand:
-a header (`MM`, 42, offset), IFD0 with `DateTime` and a pointer to the Exif
-IFD, and the Exif IFD with `DateTimeOriginal`, `DateTimeDigitized` and,
-if known, `OffsetTimeOriginal`. Each IFD entry is 12 bytes (tag, type, count,
-value or offset); strings longer than 4 bytes go into a data area after the
-IFD. That block is then placed:
+The user picks one of three modes: **Remove all** (default), **Choose** (date,
+camera and lens, author, software, location) or **Keep all**. Only JPG, PNG
+and WebP can carry metadata (`FORMATS[x].keepMeta`); for every other format
+the worker gets `{ mode: 'strip' }`. Settings from v1.1 with `keepDate: true`
+become `select` with `['date']` (`migrateMeta` in `settings-store.js`).
 
-- in **JPEG** as an APP1 segment (`Exif\0\0` + TIFF) right after SOI/JFIF,
-- in **PNG** as an `eXIf` chunk right after `IHDR` (with its CRC-32),
-- in **WebP** as an `EXIF` chunk; a simple `VP8 `/`VP8L` file is first
-  converted to the extended format by adding a `VP8X` header with the canvas
-  size read from the bitstream and the EXIF flag set.
+The output is still produced from pixels and stripped first. Then
+`writeMetadata` (`core/meta-write.js`) reads the original file again and
+rebuilds what may stay:
 
-The unit tests write the date and read it back with exifr, and check that the
-GPS block is gone.
+- **EXIF**: `parseTiff` (`core/exif-rewrite.js`) turns IFD0, the Exif IFD and
+  the GPS IFD into entries `{ tag, type, count, value }`, with values copied
+  out of their offsets, in the original byte order. `selectEntries`
+  (`core/meta-select.js`) keeps the tags of the chosen categories, or
+  everything in "Keep all" except structure tags (strip offsets, tile
+  layout), the maker note, the interoperability IFD and serial numbers in
+  "Choose". `buildTiff` writes a new block from these entries. It never writes
+  IFD1, so the embedded thumbnail is gone. Orientation is set to 1 (the pixels
+  are already upright) and PixelX/YDimension get the output size.
+- **XMP** (only "Keep all"): the packet is copied with thumbnails, orientation,
+  size and `photoshop:History` removed (`cleanXmp`).
+- **IPTC** (only "Keep all", only JPEG): only the IPTC resource (0x0404) of the
+  Photoshop block is kept; other resources such as the Photoshop thumbnail are
+  dropped.
+- ICC profiles are never copied, because the pixels are already sRGB.
+
+The blocks are placed with `insertExif` / `insertXmp` / `insertIptc`: in
+**JPEG** as APP1/APP13 segments after the existing APPn segments, in **PNG**
+as `eXIf` and `iTXt` chunks after `IHDR`, in **WebP** as `EXIF` and `XMP `
+chunks; a simple `VP8 `/`VP8L` file first gets a `VP8X` header with the right
+flags. Each part fails closed: if one cannot be written, it is left out, and
+the worker reports what was written (`metaWritten`) so the trace list only
+marks as kept what really is in the file.
+
+The unit tests (`meta-modes.test.js`) use `traces-full.jpg`, a fixture with
+every category, a serial number, a maker note, a thumbnail, XMP with a
+thumbnail and a Photoshop thumbnail, and check each mode with exifr.
 
 ### Orientation
 
@@ -250,7 +276,7 @@ off and the end state appears immediately.
 | No uploads, no third-party requests | CSP `default-src 'self'; connect-src 'self'`; all assets in the repo | `privacy.spec.js` records every request and expects none outside the origin |
 | Metadata removed | re-encoding + `stripMetadata` | HEIC with GPS → JPG has no GPS (`privacy.spec.js`), unit tests per format |
 | Map only on click | plain `<a target="_blank" rel="noopener noreferrer">`, no map preview | same request test with a location on screen |
-| Date only when asked | `insertDate` writes a minimal EXIF block | `"Keep capture date"` e2e test checks date present, GPS/camera absent |
+| Metadata only when asked | `writeMetadata` rebuilds only the chosen fields; no thumbnails, maker notes or ICC | `"Choose"` and `"Keep all"` e2e tests check what is present and that hidden thumbnails are gone |
 
 ## Offline / PWA
 
@@ -265,6 +291,19 @@ The manifest declares a **share target** (Android: the service worker receives
 the POST, stores the files in a cache and redirects to `?shared=1`, where the
 page picks them up) and **file handlers** (desktop: `launchQueue`).
 
+## Light and dark mode (v1.2)
+
+All colours are custom properties on `:root`. The dark values are set twice:
+in `@media (prefers-color-scheme: dark)` for `:root:not([data-theme='light'])`
+("Match system") and for `:root[data-theme='dark']` (chosen in the header).
+The choice is stored as `untraced.theme`; "Match system" removes it. The CSP
+allows no inline scripts, so the small classic script `js/theme.js` runs in
+`<head>` before the stylesheet and sets `data-theme`, which avoids a flash of
+the wrong colours. `ui/theme.js` drives the three header buttons and updates
+the `theme-color` meta tags. Settings sections that are rarely needed (size,
+background, watermark, file name) are `<details>` elements whose open state is
+stored as `untraced.sections`.
+
 ## Internationalisation
 
 `i18n.js` holds two dictionaries. Static text uses `data-i18n` attributes;
@@ -276,26 +315,31 @@ languages and avoids a library. The language comes from `localStorage`, then
 ## Accessibility
 
 - Every control has a visible label or `aria-label`; format and background
-  choices are real radio groups, the date switch is `role="switch"`.
+  choices and the metadata modes are real radio groups; the theme buttons use
+  `aria-pressed`.
+- Text and controls meet 4.5:1 contrast in light and dark mode; a unit test
+  (`contrast.test.js`) checks the colour tokens.
 - Focus is always visible (3 px ink outline) and never lost: the list updates
   in place, dialogs return focus to the button that opened them.
 - Status changes are announced through a polite live region; errors use
   `role="alert"`.
 - The comparison slider is a native range input; the loupe moves with the
   arrow keys.
-- Colours were chosen for WCAG AA: ink on report white 14.7:1, graphite 5.6:1,
-  white on signal red 5.6:1, ink on evidence yellow 9.8:1. Yellow is only used behind ink text.
+- Colours were chosen for WCAG AA in both modes. Yellow is only used behind
+  ink text. `contrast.test.js` checks every text/background pair of the light
+  and dark tokens for at least 4.5:1.
 
 ## Testing strategy
 
-- **Unit tests** (`node --test`, 47 tests) for all binary formats and pure
+- **Unit tests** (`node --test`, 66 tests) for all binary formats and pure
   logic. They verify output with independent readers: fflate for ZIP, pdf-lib
   for PDF, exifr for EXIF.
-- **End-to-end tests** (Playwright, 33 tests, run in Chromium, Firefox and WebKit) drive the real UI:
+- **End-to-end tests** (Playwright, 41 tests, run in Chromium, Firefox and WebKit) drive the real UI:
   add files, change settings, convert, download, then open the result in the
   browser or parse it in Node. They cover the privacy scenario (HEIC with GPS),
   every output format, transparency options, ZIP names, renaming, target size,
-  the date switch, offline mode and the language switch, plus the v1.1
+  the metadata modes, light and dark mode, the compact layout on a phone,
+  offline mode and the language switch, plus the v1.1
   editing features: crop to 1:1, rotation, redaction (pixel values checked),
   the pixelate warning, the passport note and the watermark.
 - **Fixtures** are generated by a script (gradients and shapes), including a
