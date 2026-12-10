@@ -372,6 +372,12 @@ onLanguageChange(() => {
   $('convert').textContent = state.items.filter(needsWork).length ? t('list.convert', state.items.filter(needsWork).length) : t('list.convertNone');
 });
 
+const privacy = $('privacy');
+$('privacy-open').addEventListener('click', () => privacy.showModal());
+$('privacy-close').addEventListener('click', () => privacy.close());
+privacy.addEventListener('click', (e) => { if (e.target === privacy) privacy.close(); });
+privacy.addEventListener('close', () => $('privacy-open').focus());
+
 const settingsToggle = $('settings-toggle');
 settingsToggle.addEventListener('click', () => {
   const open = settingsToggle.getAttribute('aria-expanded') !== 'true';

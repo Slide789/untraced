@@ -519,3 +519,12 @@ dialog.editor { width: min(80rem, calc(100vw - 2rem)); }
   .editor-body { grid-template-columns: minmax(0, 1fr); }
   .editor-canvas-wrap canvas { max-height: 55vh; }
 }
+
+/* ------------------------------------------------------------- privacy -- */
+
+dialog.privacy { width: min(40rem, calc(100vw - 2rem)); }
+.privacy-body { max-width: 65ch; }
+.privacy-body h3 { font-size: 1rem; margin: var(--space-l) 0 var(--space-xs); }
+.privacy-body h3:first-child { margin-top: 0; }
+.privacy-body p { margin: 0 0 var(--space-s); }
+.privacy-body a { color: var(--ink); }
