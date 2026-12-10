@@ -14,6 +14,7 @@ All notable changes to this project. The format follows
   output. Pixelate and blur warn that text can be reconstructed.
 - Watermark for all images: text or logo, nine positions or tiled, opacity and
   size.
+- Privacy notice in English and German, reachable from the header.
 
 ## [1.0.0] – 2026-12-09
 
