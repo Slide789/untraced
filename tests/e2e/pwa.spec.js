@@ -30,8 +30,8 @@ test('the manifest is valid and the content security policy causes no errors', a
   const errors = [];
   page.on('console', (msg) => { if (msg.type() === 'error') errors.push(msg.text()); });
   page.on('pageerror', (err) => errors.push(err.message));
-  await page.goto('/');
-  const manifest = await (await page.request.get('/manifest.webmanifest')).json();
+  await page.goto('./');
+  const manifest = await (await page.request.get('manifest.webmanifest')).json();
   expect(manifest.name).toBe('untraced');
   expect(manifest.icons.some((i) => i.sizes === '512x512')).toBe(true);
   expect(manifest.share_target.params.files[0].name).toBe('images');
@@ -45,7 +45,7 @@ test('the manifest is valid and the content security policy causes no errors', a
 test('German interface is chosen from the browser language', async ({ browser }) => {
   const context = await browser.newContext({ locale: 'de-DE' });
   const page = await context.newPage();
-  await page.goto('/');
+  await page.goto('./');
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
   await expect(page.locator('#pick-files')).toHaveText('Dateien auswählen');
   await page.click('#lang-toggle');

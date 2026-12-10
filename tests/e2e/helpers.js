@@ -14,7 +14,7 @@ export async function openApp(page) {
       sessionStorage.setItem('init', '1');
     }
   });
-  await page.goto('/');
+  await page.goto('./');
   await expect(page.locator('#pick-files')).toBeVisible();
 }
 

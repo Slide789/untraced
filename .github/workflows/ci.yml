@@ -88,8 +88,10 @@ jobs:
   deploy:
     name: Deploy to GitHub Pages
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: test
+    needs: [test, cross-browser]
     runs-on: ubuntu-latest
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
     permissions:
       contents: read
       pages: write
@@ -118,3 +120,41 @@ jobs:
           path: app
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  smoke:
+    name: Smoke test of the live site in ${{ matrix.browser }}
+    needs: deploy
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      # This repository uses SHA-256 object IDs, which actions/checkout does not
+      # support yet, so the commit is fetched with plain git.
+      - name: Check out
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/${{ github.repository }}"
+          AUTH="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          git -c http.extraheader="$AUTH" fetch -q --depth=1 origin "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install ${{ matrix.browser }} for Playwright
+        run: npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Wait until the new version is served
+        run: |
+          for i in $(seq 1 30); do
+            curl -fsS "${{ needs.deploy.outputs.page_url }}precache-manifest.js" | grep -q . && break
+            sleep 10
+          done
+      - name: End-to-end tests against the live site
+        env:
+          SMOKE_URL: ${{ needs.deploy.outputs.page_url }}
+        run: npx playwright test --project=${{ matrix.browser }}

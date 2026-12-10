@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { BASE_URL } from '../../playwright.config.js';
 import exifr from 'exifr';
 import { openApp, addFiles, chooseFormat, convert, downloadItem, decodeInBrowser } from './helpers.js';
 
@@ -27,7 +28,7 @@ test('HEIC with GPS: traces are shown and the JPG output has no GPS data', async
 test('no network request leaves the origin, even with a location on screen', async ({ page }) => {
   const foreign = [];
   page.on('request', (req) => {
-    if (!req.url().startsWith('http://localhost:4173/') && !req.url().startsWith('blob:') && !req.url().startsWith('data:')) foreign.push(req.url());
+    if (!req.url().startsWith(BASE_URL) && !req.url().startsWith('blob:') && !req.url().startsWith('data:')) foreign.push(req.url());
   });
   await openApp(page);
   await addFiles(page, ['gps.heic', 'gps.jpg']);
