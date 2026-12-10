@@ -4,6 +4,7 @@ import { encodeBmp } from '../core/bmp.js';
 import { encodeIco, ICO_SIZES } from '../core/ico.js';
 import { createPdf } from '../core/pdf.js';
 import { hasAlpha, resize, squareCanvas } from './raster.js';
+import { buildAnimatedGif } from '../core/animate.js';
 
 const lazy = (load) => {
   let promise;
@@ -62,6 +63,11 @@ export async function encodeGif(img) {
   });
   gif.finish();
   return u8(gif.bytes());
+}
+
+/** Animated GIF from frames of the same size (see core/animate.js). */
+export async function encodeAnimatedGif(frames, options) {
+  return buildAnimatedGif(await gifenc(), frames, options);
 }
 
 export async function encodeTiff(img) {

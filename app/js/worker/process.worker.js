@@ -8,7 +8,8 @@ import { stripMetadata } from '../core/metadata.js';
 import { writeMetadata } from '../core/meta-write.js';
 import { extractHeifMetadata } from '../core/heif.js';
 import { decode } from './decode.js';
-import { encode } from './encode.js';
+import { encode, encodeAnimatedGif } from './encode.js';
+import { animationSize, clampDelay, composeFrame, cropRgba, frameLayout } from '../core/animate.js';
 import { readTraces } from './metadata-read.js';
 import { binaryAlpha, flatten, hasAlpha, hexToRgb, previewBlob, resize } from './raster.js';
 import { applyEdits, applyWatermark } from './edit.js';
@@ -54,6 +55,8 @@ async function processImage({ source, type, settings, edits, watermark }, progre
   const bg = backgroundFor(settings);
   if (bg) img = flatten(img, bg);
   else if (fmt.alpha === 'binary') img = binaryAlpha(img);
+  // Kept for an animated GIF made from all images later (a copy: `img` is reused below).
+  const frame = settings.keepFrame ? { data: new Uint8ClampedArray(img.data), width: img.width, height: img.height } : null;
 
   const quality = Math.round(settings.quality);
   const options = { pngMode: settings.pngMode, colors: settings.pngColors || 256 };
@@ -98,13 +101,40 @@ async function processImage({ source, type, settings, edits, watermark }, progre
     capped: size.capped,
     metaWritten: written,
     jpeg: result.jpeg,
+    frame,
   };
   // Browsers cannot show TIFF or PDF, so the comparison view gets a PNG.
   if (!fmt.preview) response.previewBlob = await previewBlob(new ImageData(img.data, img.width, img.height), 2048);
   return response;
 }
 
-const handlers = { inspect, preview, process: processImage };
+/**
+ * Animated GIF from the frames that `process` kept, in list order. Every
+ * frame gets the size of the first one (fit or fill), with one palette.
+ */
+async function animate({ frames, settings }, progress) {
+  const size = animationSize(frames[0]);
+  const bg = backgroundFor({ ...settings, format: 'gif' });
+  const composed = [];
+  for (const [n, f] of frames.entries()) {
+    const layout = frameLayout(f.width, f.height, size.width, size.height, settings.gifFit);
+    let src = new ImageData(f.data, f.width, f.height);
+    if (layout.sw !== f.width || layout.sh !== f.height) {
+      src = new ImageData(cropRgba(f.data, f.width, layout), layout.sw, layout.sh);
+    }
+    if (layout.dw !== src.width || layout.dh !== src.height) src = await resize(src, layout.dw, layout.dh);
+    let data = composeFrame(size.width, size.height, bg, src.data, src.width, src.height, layout.dx, layout.dy);
+    if (!bg) data = binaryAlpha(new ImageData(data, size.width, size.height)).data;
+    composed.push({ data, width: size.width, height: size.height });
+    progress(((n + 1) / frames.length) * 0.5);
+  }
+  const bytes = await encodeAnimatedGif(composed, {
+    delay: clampDelay(settings.gifDelay), plays: settings.gifPlays, dither: !!settings.gifDither,
+  });
+  return { bytes, width: size.width, height: size.height, frames: frames.length };
+}
+
+const handlers = { inspect, preview, process: processImage, animate };
 
 self.onmessage = async (event) => {
   const { id, type, payload } = event.data;
@@ -113,6 +143,7 @@ self.onmessage = async (event) => {
     const result = await handlers[type](payload, progress);
     const transfer = [];
     if (result.bytes) transfer.push(result.bytes.buffer);
+    if (result.frame) transfer.push(result.frame.data.buffer);
     self.postMessage({ id, result }, transfer);
   } catch (error) {
     self.postMessage({ id, error: error?.message || String(error) });
