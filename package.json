@@ -11,7 +11,8 @@
     "precache": "node scripts/precache.mjs",
     "test": "npm run test:unit && npm run test:e2e",
     "test:unit": "node --test \"tests/unit/*.test.js\"",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test --project=chromium",
+    "test:e2e:all": "playwright test"
   },
   "devDependencies": {
     "@fontsource/atkinson-hyperlegible-next": "5.3.1",
