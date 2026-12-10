@@ -15,6 +15,11 @@ All notable changes to this project. The format follows
   all". Works for JPG, PNG and WebP. Embedded thumbnails, maker notes and colour
   profiles are always removed; "Choose" never keeps serial numbers.
 - Each trace shows whether it was removed or kept; the summary counts both.
+- Animated GIF from several images: frames in list order, duration per image,
+  endless or 1–5 plays, fit or fill for other sizes, one shared palette and
+  optional dithering.
+- The list order can be changed with arrow buttons or by dragging a picture;
+  it is used for the animated GIF, the combined PDF and `{n}` in file names.
 
 ### Changed
 

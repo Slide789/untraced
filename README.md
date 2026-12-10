@@ -84,6 +84,13 @@ reconstructed.
 **Watermark** (all images): a text or a logo, in one of nine positions or
 tiled across the image, with adjustable opacity and size.
 
+**Animated GIF** from several images: choose GIF and "All images as one
+animated GIF". The frames follow the order of the list (drag the pictures or
+use the arrows), with a duration per image, endless or a fixed number of
+plays, and one shared palette so colours do not flicker. Images of other sizes
+are fitted in with the background colour or fill the frame; dithering is
+optional.
+
 **Many images**: a queue with progress, before/after size and resolution and
 the savings for each image, a comparison view with a slider and a loupe,
 downloads one by one or as a ZIP, copying to the clipboard, and renaming with
@@ -184,7 +191,8 @@ GitHub Pages.
 - **Saving as HEIC is not possible.** HEIC uses HEVC compression, which is
   covered by patents; there is no encoder that may be shipped freely in a web
   app. AVIF offers similar compression and is supported everywhere untraced is.
-- **Animated GIFs:** only the first frame is used.
+- **Animated GIFs as input:** only the first frame is used. Animations made by
+  untraced are at most 1920 px on their longest side.
 - **Edits are per image.** Crop and redaction areas are not copied to other
   images; the watermark applies to all of them.
 - **Very large images** (more than about 50 megapixels) can hit the memory
@@ -199,10 +207,11 @@ GitHub Pages.
 
 - **v1.0** – conversion, compression, resizing, metadata removal, PWA ✓
 - **v1.1** – editing: crop, rotate, redact, watermark ✓
-- **v1.2** – compact redesign, dark mode, choice to keep metadata ✓
-- **v1.3** – planned: several images → animated GIF
-- **Later** – video → GIF (MP4 and WebM, with a length limit) and background
-  removal with a local AI model (Apache-2.0 licensed, loaded only on demand)
+- **v1.2** – compact redesign, dark mode, choice to keep metadata, several
+  images → animated GIF ✓
+- **v1.3** – planned: video → GIF (MP4 and WebM, with a length limit) and
+  background removal with a local AI model (Apache-2.0 licensed, loaded only
+  on demand)
 
 ## License
 

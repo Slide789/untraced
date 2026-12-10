@@ -47,6 +47,7 @@ app/                        the website, deployed as-is to GitHub Pages
       exif-rewrite.js       parse a TIFF/EXIF block into entries and build a new one (v1.2)
       meta-select.js        metadata modes and which tags each category keeps (v1.2)
       meta-write.js         writes the chosen EXIF/XMP/IPTC into the output (v1.2)
+      animate.js            animated GIF: frame layout, shared palette, dithering, loop count (v1.2)
       heif.js               find EXIF/XMP inside HEIC files
       traces.js             turn metadata into user-facing "traces"
       zip.js, pdf.js, ico.js, bmp.js, crc32.js, bytes.js, rename.js, presets.js
@@ -291,6 +292,22 @@ The manifest declares a **share target** (Android: the service worker receives
 the POST, stores the files in a cache and redirects to `?shared=1`, where the
 page picks them up) and **file handlers** (desktop: `launchQueue`).
 
+## Animated GIF (v1.2)
+
+With GIF and "All images as one animated GIF", `process` also returns the
+final RGBA pixels of each image (`frame`, after edits, resizing, watermark
+and background). The per-image GIFs are made as usual. "Download animated
+GIF" sends the frames, in list order, to the `animate` job: every frame gets
+the size of the first one (at most 1920 px), either fitted in with the
+background colour or filled and cropped in the middle (`frameLayout`). One
+palette is quantized from an even sample of all frames (`paletteSample`), so
+colours do not jump between frames; each frame is mapped to it with gifenc or
+with Floyd–Steinberg dithering (`ditherToPalette`). Frames with transparency
+use disposal 2, so the previous frame does not show through. Duration, loop
+count, fit and dithering only change the combination, so changing them does
+not convert the images again. `tests/shared/gif-info.js` reads frame count,
+delays and the NETSCAPE loop count back for the tests.
+
 ## Light and dark mode (v1.2)
 
 All colours are custom properties on `:root`. The dark values are set twice:
@@ -331,14 +348,14 @@ languages and avoids a library. The language comes from `localStorage`, then
 
 ## Testing strategy
 
-- **Unit tests** (`node --test`, 66 tests) for all binary formats and pure
+- **Unit tests** (`node --test`, 75 tests) for all binary formats and pure
   logic. They verify output with independent readers: fflate for ZIP, pdf-lib
   for PDF, exifr for EXIF.
-- **End-to-end tests** (Playwright, 41 tests, run in Chromium, Firefox and WebKit) drive the real UI:
+- **End-to-end tests** (Playwright, 44 tests, run in Chromium, Firefox and WebKit) drive the real UI:
   add files, change settings, convert, download, then open the result in the
   browser or parse it in Node. They cover the privacy scenario (HEIC with GPS),
   every output format, transparency options, ZIP names, renaming, target size,
-  the metadata modes, light and dark mode, the compact layout on a phone,
+  the metadata modes, the animated GIF and reordering the list, light and dark mode, the compact layout on a phone,
   offline mode and the language switch, plus the v1.1
   editing features: crop to 1:1, rotation, redaction (pixel values checked),
   the pixelate warning, the passport note and the watermark.

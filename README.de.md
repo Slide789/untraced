@@ -89,6 +89,13 @@ dass Text darunter manchmal wiederhergestellt werden kann.
 **Wasserzeichen** (alle Bilder): Text oder Logo, an einer von neun Positionen
 oder gekachelt über das ganze Bild, mit einstellbarer Deckkraft und Größe.
 
+**Animiertes GIF** aus mehreren Bildern: GIF und „Alle Bilder als ein
+animiertes GIF“ wählen. Die Bilder folgen der Reihenfolge der Liste (Bilder
+ziehen oder die Pfeile nutzen), mit einer Dauer pro Bild, endlos oder einer
+festen Anzahl Durchläufe und einer gemeinsamen Farbpalette, damit nichts
+flackert. Bilder anderer Größe werden mit Hintergrundfarbe eingepasst oder
+füllen das Bild; Dithering ist optional.
+
 **Viele Bilder**: Warteschlange mit Fortschritt, Größe und Auflösung vorher und
 nachher sowie die Ersparnis pro Bild, Vergleichsansicht mit Schieberegler und
 Lupe, Download einzeln oder als ZIP, Kopieren in die Zwischenablage und
@@ -190,7 +197,8 @@ GitHub Pages veröffentlicht.
   die patentrechtlich geschützt ist; es gibt keinen Encoder, der frei in einer
   Web-App ausgeliefert werden darf. AVIF komprimiert ähnlich gut und
   funktioniert überall, wo untraced läuft.
-- **Animierte GIFs:** Es wird nur das erste Bild übernommen.
+- **Animierte GIFs als Eingabe:** Es wird nur das erste Bild übernommen.
+  Animationen von untraced sind an der längsten Seite höchstens 1920 px groß.
 - **Bearbeitungen gelten pro Bild.** Zuschnitt und geschwärzte Bereiche werden
   nicht auf andere Bilder übertragen; das Wasserzeichen gilt für alle.
 - **Sehr große Bilder** (über etwa 50 Megapixel) können an die Speichergrenze
@@ -205,10 +213,11 @@ GitHub Pages veröffentlicht.
 
 - **v1.0** – Umwandeln, Komprimieren, Größe ändern, Metadaten entfernen, PWA ✓
 - **v1.1** – Bearbeiten: Zuschneiden, Drehen, Schwärzen, Wasserzeichen ✓
-- **v1.2** – kompakteres Design, Dunkelmodus, Wahl beim Behalten von Metadaten ✓
-- **v1.3** – geplant: mehrere Bilder → animiertes GIF
-- **Später** – Video → GIF (MP4 und WebM, mit Längenlimit) und Hintergrund
-  entfernen mit einem lokalen KI-Modell (Apache-2.0, nur bei Bedarf geladen)
+- **v1.2** – kompakteres Design, Dunkelmodus, Wahl beim Behalten von
+  Metadaten, mehrere Bilder → animiertes GIF ✓
+- **v1.3** – geplant: Video → GIF (MP4 und WebM, mit Längenlimit) und
+  Hintergrund entfernen mit einem lokalen KI-Modell (Apache-2.0, nur bei Bedarf
+  geladen)
 
 ## Lizenz
 
