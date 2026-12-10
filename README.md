@@ -150,6 +150,7 @@ immediately; add `?sw` to the URL to test offline mode.
 | `npm test` | unit tests and end-to-end tests |
 | `npm run test:unit` | unit tests (Node's built-in test runner) |
 | `npm run test:e2e` | end-to-end tests in Chromium (Playwright); run `npx playwright install chromium` once |
+| `npm run test:e2e:all` | the same in Chromium, Firefox and WebKit; run `npx playwright install` once |
 | `npm run vendor` | copies the libraries from `node_modules` into `app/vendor` after an update |
 | `npm run precache` | updates the service worker's file list after changing files in `app/` |
 
@@ -172,8 +173,9 @@ GitHub Pages.
   limits of the browser, especially on phones. untraced shows a warning.
 - Colour profiles are not carried over: wide-gamut photos are converted to sRGB
   by the browser's decoder (HEIC files are decoded without colour management).
-- Automated tests run in Chromium. Firefox and Safari (desktop and mobile) are
-  supported targets but are not covered by the automated test suite.
+- Automated tests run in Chromium, Firefox and WebKit (the engine of Safari) on
+  desktop, before and after every deployment. Real phones and tablets are not
+  covered by automated tests.
 
 ## Roadmap
 

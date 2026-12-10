@@ -57,7 +57,7 @@ app/                        the website, deployed as-is to GitHub Pages
   sw.js, precache-manifest.js, manifest.webmanifest   PWA
 scripts/                    vendoring, precache list, dev server, fixtures
 tests/unit/                 Node test runner, for everything in core/
-tests/e2e/                  Playwright tests in Chromium
+tests/e2e/                  Playwright tests (Chromium, Firefox, WebKit)
 ```
 
 The split between `core/` and the rest is the most important design rule:
@@ -291,7 +291,7 @@ languages and avoids a library. The language comes from `localStorage`, then
 - **Unit tests** (`node --test`, 47 tests) for all binary formats and pure
   logic. They verify output with independent readers: fflate for ZIP, pdf-lib
   for PDF, exifr for EXIF.
-- **End-to-end tests** (Playwright, Chromium, 33 tests) drive the real UI:
+- **End-to-end tests** (Playwright, 33 tests, run in Chromium, Firefox and WebKit) drive the real UI:
   add files, change settings, convert, download, then open the result in the
   browser or parse it in Node. They cover the privacy scenario (HEIC with GPS),
   every output format, transparency options, ZIP names, renaming, target size,
@@ -316,8 +316,9 @@ languages and avoids a library. The language comes from `localStorage`, then
   controls the quality.
 - **Single-threaded codecs.** Multi-threaded WASM would be faster but needs
   COOP/COEP headers; parallelism comes from the worker pool instead.
-- **Chromium-only CI.** Firefox and WebKit are supported targets but not in CI
-  yet; adding them is a configuration change in `playwright.config.js`.
+- **Testing the live site.** After each deployment CI runs the same end-to-end
+  suite against GitHub Pages in all three engines (`SMOKE_URL`), which catches
+  problems that only appear with the real host, its path and the service worker.
 
 ## Questions you might get
 

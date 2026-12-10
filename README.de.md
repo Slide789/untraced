@@ -153,6 +153,7 @@ sich der Offline-Modus testen.
 | `npm test` | Unit-Tests und End-to-End-Tests |
 | `npm run test:unit` | Unit-Tests (eingebauter Test-Runner von Node) |
 | `npm run test:e2e` | End-to-End-Tests in Chromium (Playwright); vorher einmal `npx playwright install chromium` |
+| `npm run test:e2e:all` | dasselbe in Chromium, Firefox und WebKit; vorher einmal `npx playwright install` |
 | `npm run vendor` | kopiert die Bibliotheken nach einem Update aus `node_modules` nach `app/vendor` |
 | `npm run precache` | aktualisiert die Dateiliste des Service Workers nach Änderungen in `app/` |
 
@@ -176,8 +177,9 @@ GitHub Pages veröffentlicht.
   des Browsers stoßen, besonders auf Handys. untraced zeigt dann eine Warnung.
 - Farbprofile werden nicht übernommen: Fotos mit großem Farbraum wandelt der
   Browser beim Dekodieren nach sRGB um (HEIC wird ohne Farbmanagement dekodiert).
-- Die automatischen Tests laufen in Chromium. Firefox und Safari (Desktop und
-  mobil) werden unterstützt, sind aber nicht durch automatische Tests abgedeckt.
+- Die automatischen Tests laufen in Chromium, Firefox und WebKit (der Engine von
+  Safari) auf dem Desktop, vor und nach jedem Deployment. Echte Smartphones und
+  Tablets sind nicht durch automatische Tests abgedeckt.
 
 ## Roadmap
 
