@@ -291,7 +291,7 @@ languages and avoids a library. The language comes from `localStorage`, then
 - **Unit tests** (`node --test`, 47 tests) for all binary formats and pure
   logic. They verify output with independent readers: fflate for ZIP, pdf-lib
   for PDF, exifr for EXIF.
-- **End-to-end tests** (Playwright, Chromium, 32 tests) drive the real UI:
+- **End-to-end tests** (Playwright, Chromium, 33 tests) drive the real UI:
   add files, change settings, convert, download, then open the result in the
   browser or parse it in Node. They cover the privacy scenario (HEIC with GPS),
   every output format, transparency options, ZIP names, renaming, target size,

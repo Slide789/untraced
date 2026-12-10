@@ -95,6 +95,10 @@ picked from your browser language.
   encoded again, so the new file only contains what untraced writes into it.
   As a second line of defence, metadata blocks are stripped from the encoder's
   output again before you get the file.
+- **Hosting:** the site is served by GitHub Pages, which logs visitors' IP
+  addresses for security purposes (see the
+  [GitHub General Privacy Statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement)).
+  The app has a privacy notice in its header.
 - Settings, presets and your language choice are stored in your browser's
   local storage and nowhere else.
 

@@ -100,6 +100,10 @@ und Deutsch, passend zur Browsersprache.
   zerlegt und neu kodiert, die neue Datei enthält also nur, was untraced
   hineinschreibt. Zur Sicherheit werden Metadatenblöcke danach noch einmal aus
   der Ausgabe entfernt.
+- **Hosting:** Die Seite wird von GitHub Pages ausgeliefert. GitHub speichert
+  dabei aus Sicherheitsgründen die IP-Adressen der Besucher (siehe
+  [GitHub General Privacy Statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement)).
+  Die App hat einen Datenschutzhinweis im Kopfbereich.
 - Einstellungen, Voreinstellungen und die Sprachwahl liegen im lokalen
   Speicher deines Browsers und nirgendwo sonst.
 
