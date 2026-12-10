@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { openApp, addFiles, chooseFormat, convert, downloadItem, decodeInBrowser } from './helpers.js';
+import { openApp, addFiles, chooseFormat, convert, downloadItem, decodeInBrowser, openSection } from './helpers.js';
 
 // alpha.png: left half fully transparent, right half opaque.
 const LEFT = [10, 50];
@@ -8,6 +8,7 @@ const RIGHT = [190, 50];
 test('PNG keeps transparency', async ({ page }) => {
   await openApp(page);
   await addFiles(page, ['alpha.png']);
+  await openSection(page, 'bg');
   await chooseFormat(page, 'PNG');
   await page.getByLabel('Keep transparent').check();
   await convert(page);
@@ -19,6 +20,7 @@ test('PNG keeps transparency', async ({ page }) => {
 test('JPG cannot keep transparency and fills white by default', async ({ page }) => {
   await openApp(page);
   await addFiles(page, ['alpha.png']);
+  await openSection(page, 'bg');
   await chooseFormat(page, 'JPG');
   await expect(page.getByLabel('Keep transparent')).toBeDisabled();
   await expect(page.locator('#bg-note')).toContainText('JPG cannot store transparency');
@@ -31,6 +33,7 @@ test('JPG cannot keep transparency and fills white by default', async ({ page })
 test('black and custom background colours are filled in', async ({ page }) => {
   await openApp(page);
   await addFiles(page, ['alpha.png']);
+  await openSection(page, 'bg');
   await chooseFormat(page, 'WebP');
   await page.getByLabel('Black', { exact: true }).check();
   await convert(page);
@@ -52,6 +55,7 @@ test('black and custom background colours are filled in', async ({ page }) => {
 test('GIF transparency is all or nothing', async ({ page }) => {
   await openApp(page);
   await addFiles(page, ['alpha.png']);
+  await openSection(page, 'bg');
   await chooseFormat(page, 'GIF');
   await page.getByLabel('Keep transparent').check();
   await expect(page.locator('#bg-note')).toContainText('all or nothing');

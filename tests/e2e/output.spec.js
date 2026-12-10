@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { PDFDocument } from 'pdf-lib';
 import { unzipSync } from 'fflate';
 import UTIF from 'utif';
-import { openApp, addFiles, chooseFormat, convert, downloadItem, decodeInBrowser } from './helpers.js';
+import { openApp, addFiles, chooseFormat, convert, downloadItem, decodeInBrowser, openSection } from './helpers.js';
 
 const BROWSER_FORMATS = [
   ['JPG', 'jpg', 'image/jpeg'],
@@ -102,6 +102,7 @@ test('ZIP download contains every image with unique names', async ({ page }) => 
 test('rename pattern is applied to downloads', async ({ page }) => {
   await openApp(page);
   await addFiles(page, ['gps.jpg']);
+  await openSection(page, 'name');
   await page.getByLabel('Name pattern').fill('photo-{n}-{width}x{height}-{date}');
   await convert(page);
   const { name } = await downloadItem(page);
@@ -111,6 +112,7 @@ test('rename pattern is applied to downloads', async ({ page }) => {
 test('target size: the output fits the limit', async ({ page }) => {
   await openApp(page);
   await addFiles(page, ['gps.jpg']);
+  await openSection(page, 'size');
   await page.getByLabel('Resize').selectOption('upscale');
   await page.getByLabel('Factor').selectOption('4');
   await page.getByLabel('Limit file size').check();

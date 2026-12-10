@@ -1,6 +1,6 @@
 // v1.1: crop, rotate, redact and watermark, checked on the output pixels.
 import { test, expect } from '@playwright/test';
-import { addFiles, chooseFormat, convert, decodeInBrowser, downloadItem, openApp } from './helpers.js';
+import { addFiles, chooseFormat, convert, decodeInBrowser, downloadItem, openApp, openSection } from './helpers.js';
 
 async function openEditor(page, index = 0) {
   await page.locator('.exhibit').nth(index).getByRole('button', { name: /^Edit/ }).click();
@@ -87,6 +87,7 @@ test('rotating by 90 degrees swaps width and height', async ({ page }) => {
 test('a text watermark changes the pixels at its position', async ({ page }) => {
   await addFiles(page, ['white.jpg']);
   await chooseFormat(page, 'PNG');
+  await openSection(page, 'wm');
   await page.getByLabel('Add a watermark to all images').check();
   await page.fill('#wmText', '© EVIDENCE');
   await page.locator('#wmSize').fill('80');

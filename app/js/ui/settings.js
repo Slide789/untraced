@@ -12,10 +12,11 @@ const FORMAT_LABELS = { jpg: 'JPG', png: 'PNG', webp: 'WebP', avif: 'AVIF', gif:
 
 /** Settings that change the output files (as opposed to names only). */
 const OUTPUT_KEYS = ['format', 'quality', 'targetEnabled', 'targetValue', 'resizeMode', 'resizeValue', 'upscaleFactor',
-  'background', 'backgroundColor', 'pngMode', 'pngColors', 'keepDate',
+  'background', 'backgroundColor', 'pngMode', 'pngColors', 'metaMode', 'metaKeep',
   'wmEnabled', 'wmType', 'wmText', 'wmLogo', 'wmPosition', 'wmOpacity', 'wmSize'];
 const WM_POSITIONS = ['tl', 'tc', 'tr', 'ml', 'mc', 'mr', 'bl', 'bc', 'br'];
 const MAX_LOGO_BYTES = 1024 * 1024;
+const SECTIONS_KEY = 'untraced.sections';
 
 export function formatLabel(id) {
   return FORMAT_LABELS[id] || id.toUpperCase();
@@ -36,6 +37,7 @@ export class SettingsPanel {
     this.renderPresets();
     this.writeControls();
     this.bind();
+    this.setupSections();
     onLanguageChange(() => {
       this.renderPresets();
       this.labelPositions();
@@ -115,7 +117,8 @@ export class SettingsPanel {
     f.elements.pngMode.value = s.pngMode;
     $('pngColors').value = s.pngColors;
     f.elements.pdfMode.value = s.pdfMode;
-    $('keepDate').checked = s.keepDate;
+    f.elements.metaMode.value = s.metaMode;
+    for (const box of f.querySelectorAll('input[name="metaKeep"]')) box.checked = (s.metaKeep || []).includes(box.value);
     $('pattern').value = s.pattern;
     $('wmEnabled').checked = s.wmEnabled;
     f.elements.wmType.value = s.wmType;
@@ -147,7 +150,8 @@ export class SettingsPanel {
       pngMode: f.elements.pngMode.value || 'lossless',
       pngColors: num($('pngColors'), 256),
       pdfMode: f.elements.pdfMode.value || 'single',
-      keepDate: $('keepDate').checked,
+      metaMode: f.elements.metaMode.value || 'strip',
+      metaKeep: [...f.querySelectorAll('input[name="metaKeep"]:checked')].map((box) => box.value),
       pattern: $('pattern').value,
       wmEnabled: $('wmEnabled').checked,
       wmType: f.elements.wmType.value || 'text',
@@ -259,6 +263,27 @@ export class SettingsPanel {
     });
   }
 
+  /** Collapsible sections remember whether they are open. */
+  setupSections() {
+    let open = {};
+    try {
+      open = JSON.parse(localStorage.getItem(SECTIONS_KEY) || '{}') || {};
+    } catch {
+      open = {};
+    }
+    for (const details of document.querySelectorAll('.panel-fold')) {
+      details.open = !!open[details.dataset.section];
+      details.addEventListener('toggle', () => {
+        open[details.dataset.section] = details.open;
+        try {
+          localStorage.setItem(SECTIONS_KEY, JSON.stringify(open));
+        } catch {
+          // Not remembered.
+        }
+      });
+    }
+  }
+
   selectPreset(value) {
     let preset = null;
     if (value.startsWith('user:')) preset = this.userPresets[Number(value.slice(5))]?.settings;
@@ -338,10 +363,16 @@ export class SettingsPanel {
     if (!noAlpha) this.form.elements.background.value = s.background;
     $('backgroundColor').disabled = false;
 
-    // Keep date
-    $('keepDate').disabled = !fmt.keepDate;
-    $('keepDate').closest('.choice').classList.toggle('is-disabled', !fmt.keepDate);
-    $('keepdate-unsupported').hidden = fmt.keepDate;
+    // Traces (metadata)
+    const mode = s.metaMode || 'strip';
+    $('meta-default').hidden = mode !== 'strip';
+    $('meta-strip-hint').hidden = mode !== 'strip';
+    $('meta-select').hidden = mode !== 'select';
+    $('meta-keep-hint').hidden = mode !== 'keep';
+    const unsupported = $('meta-unsupported');
+    unsupported.hidden = mode === 'strip';
+    unsupported.textContent = fmt.keepMeta ? t('meta.unsupported') : t('meta.unsupportedNow', { format: formatLabel(s.format) });
+    unsupported.classList.toggle('is-warning', !fmt.keepMeta);
 
     // Pattern example
     $('pattern-example').textContent = t('name.example', {
@@ -356,12 +387,32 @@ export class SettingsPanel {
     $('wmOpacity-out').textContent = `${s.wmOpacity} %`;
     $('wmSize-out').textContent = `${s.wmSize} %`;
 
-    // Short summary for the collapsed mobile panel
+    // Current values, shown on collapsed sections and the mobile toggle
     const parts = [formatLabel(s.format)];
     if (fmt.quality) parts.push(`${s.quality} %`);
     if (s.targetEnabled && !ico) parts.push(`≤ ${s.targetValue} KB`);
-    if (!ico && s.resizeMode === 'long') parts.push(`≤ ${s.resizeValue} px`);
-    if (!ico && s.resizeMode === 'upscale') parts.push(`${s.upscaleFactor}×`);
+    $('format-value').textContent = parts.join(' · ');
+    $('size-value').textContent = this.sizeValue();
+    const bg = noAlpha && s.background === 'transparent' ? 'white' : s.background;
+    $('bg-value').textContent = t(`bg.${bg}`);
+    $('wm-value').textContent = !s.wmEnabled ? t('wm.off')
+      : s.wmType === 'logo' ? t('wm.logo') : t('wm.textValue', { text: String(s.wmText || '').trim() });
+    $('name-value').textContent = s.pattern || '{name}';
+    if (!ico && s.resizeMode !== 'original') parts.push(this.sizeValue());
+    parts.push(`${t('meta.title')}: ${t(`meta.summary.${fmt.keepMeta ? mode : 'strip'}`)}`);
     $('settings-summary').textContent = parts.join(' · ');
+  }
+
+  sizeValue() {
+    const s = this.settings;
+    if (s.format === 'ico') return t('size.icoShort');
+    switch (s.resizeMode) {
+      case 'long': return `≤ ${s.resizeValue} px`;
+      case 'width': return `${t('size.widthShort')} ≤ ${s.resizeValue} px`;
+      case 'height': return `${t('size.heightShort')} ≤ ${s.resizeValue} px`;
+      case 'percent': return `${s.resizeValue} %`;
+      case 'upscale': return `${s.upscaleFactor}×`;
+      default: return t('size.originalShort');
+    }
   }
 }

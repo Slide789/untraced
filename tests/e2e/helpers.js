@@ -18,6 +18,12 @@ export async function openApp(page) {
   await expect(page.locator('#pick-files')).toBeVisible();
 }
 
+/** Opens a collapsible settings section (size, bg, wm, name) if it is closed. */
+export async function openSection(page, section) {
+  const details = page.locator(`#${section}-section`);
+  if (!(await details.evaluate((el) => el.open))) await details.locator('summary').click();
+}
+
 export async function addFiles(page, names) {
   await page.setInputFiles('#file-input', names.map(fixture));
   await page.waitForFunction(

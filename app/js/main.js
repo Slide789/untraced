@@ -1,12 +1,13 @@
 // untraced: application entry point. Wires the settings panel, the image
 // list, the worker pool and the export functions together.
 import { FORMATS } from './core/formats.js';
-import { detectLanguage, setLanguage, getLanguage, t, onLanguageChange, formatBytes, formatPercent } from './i18n.js';
+import { detectLanguage, setLanguage, getLanguage, t, onLanguageChange, formatBytes, formatPercent, formatNumber } from './i18n.js';
 import { WorkerPool, defaultPoolSize } from './pool.js';
 import { buildSource, detectType } from './sources.js';
 import { loadSettings, saveSettings, watermarkSettings, workerSettings } from './settings-store.js';
 import { SettingsPanel } from './ui/settings.js';
-import { ExhibitList } from './ui/exhibits.js';
+import { ExhibitList, traceOutcome } from './ui/exhibits.js';
+import { setupThemeSwitch } from './ui/theme.js';
 import { CompareDialog } from './ui/compare.js';
 import { setupEditor } from './ui/editor.js';
 import { setupInput } from './ui/input.js';
@@ -51,6 +52,8 @@ function render() {
   $('download-pdf').disabled = state.busy || !results.some((i) => i.result?.jpeg);
   $('clear').disabled = state.busy || !state.items.length;
   $('empty').hidden = state.items.length > 0;
+  $('dropzone').classList.toggle('is-compact', state.items.length > 0);
+  document.body.classList.toggle('has-items', state.items.length > 0);
   $('exhibit-count').textContent = state.items.length ? String(state.items.length) : '';
 }
 
@@ -124,10 +127,10 @@ async function processItem(item) {
   const settings = workerSettings(state.settings, item.qualityOverride ?? undefined);
   const result = await pool.run('process', {
     source,
+    type: item.type,
     settings,
     edits: item.edits,
     watermark: watermarkSettings(state.settings),
-    date: item.inspect?.date,
   }, {
     transfer,
     onProgress: (p) => {
@@ -151,7 +154,8 @@ async function processItem(item) {
     quality: result.quality,
     reached: result.reached,
     capped: result.capped,
-    dateKept: result.dateKept,
+    meta: settings.meta,
+    metaWritten: result.metaWritten || [],
     jpeg: result.jpeg,
     previewBlob: result.previewBlob,
     previewUrl: result.previewBlob ? URL.createObjectURL(result.previewBlob) : null,
@@ -208,28 +212,47 @@ async function convertAll() {
   announce(t('list.finished'));
 }
 
+const CHECK_SVG = '<svg class="check" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><rect x="1" y="1" width="18" height="18" rx="2" fill="#FFC400"/><path d="m5.5 10.5 3 3 6-7" fill="none" stroke="#16233F" stroke-width="2.2"/></svg>';
+
 function showSummary(delaySeconds = 0) {
   const done = state.items.filter((i) => i.result && i.cleared);
   if (!done.length) return;
-  const withLocation = done.filter((i) => i.inspect?.traces.some((tr) => tr.kind === 'location')).length;
-  const traceCount = done.reduce((n, i) => n + (i.inspect?.traces.length || 0) - (i.result.dateKept ? 1 : 0), 0);
+  let removed = 0;
+  let kept = 0;
+  let withLocation = 0;
+  let locationKept = 0;
+  for (const item of done) {
+    const traces = item.inspect?.traces || [];
+    for (const trace of traces) {
+      const outcome = traceOutcome(trace, item.result);
+      if (outcome === 'removed') removed++;
+      else kept++;
+      if (trace.kind === 'location') {
+        withLocation++;
+        if (outcome !== 'removed') locationKept++;
+      }
+    }
+  }
   const before = done.reduce((n, i) => n + i.size, 0);
   const after = done.reduce((n, i) => n + i.result.size, 0);
+
+  $('summary-location-figure').textContent = t('summary.locationFigure', withLocation, done.length);
   const loc = $('summary-location');
-  loc.textContent = withLocation ? t('summary.location', withLocation, done.length) : t('summary.noLocation', done.length);
-  loc.classList.toggle('has-location', withLocation > 0);
-  $('summary-traces').textContent = t('summary.traces', traceCount);
+  loc.textContent = t('summary.locationLabel', withLocation, done.length, locationKept);
+  $('tile-location').classList.toggle('has-location', withLocation > 0);
+  $('summary-traces-figure').textContent = formatNumber(removed);
+  $('summary-traces').textContent = t('summary.tracesLabel', removed, kept);
+  $('summary-saved-figure').textContent = after <= before ? `−${formatBytes(before - after)}` : `+${formatBytes(after - before)}`;
   $('summary-saved').textContent = after <= before
-    ? t('summary.saved', { size: formatBytes(before - after), percent: formatPercent((after - before) / before) })
-    : t('summary.grew', { size: formatBytes(after - before) });
+    ? t('summary.savedLabel', { percent: formatPercent((after - before) / before) })
+    : t('summary.grewLabel');
   $('summary').hidden = false;
-  const anyDateKept = done.some((i) => i.result.dateKept);
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   setTimeout(() => {
     const final = $('summary-final');
-    final.innerHTML = '<svg class="check" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><rect x="1" y="1" width="18" height="18" rx="2" fill="#FFC400"/><path d="m5.5 10.5 3 3 6-7" fill="none" stroke="#16233F" stroke-width="2.2"/></svg><span></span>';
-    final.lastChild.textContent = anyDateKept ? t('summary.dateKept') : t('summary.allRemoved');
-    announce(`${loc.textContent}. ${final.textContent}.`);
+    final.innerHTML = `${CHECK_SVG}<span></span>`;
+    final.lastChild.textContent = !kept ? t('summary.allRemoved') : removed ? t('summary.someKept') : t('summary.allKept');
+    announce(`${$('summary-location-figure').textContent} ${loc.textContent}. ${final.textContent}.`);
   }, reduce ? 0 : (delaySeconds + 0.5) * 1000);
 }
 
@@ -341,6 +364,7 @@ function editItem(id) {
 }
 
 setLanguage(detectLanguage(), { save: false });
+setupThemeSwitch();
 
 const panel = new SettingsPanel(state.settings, (settings, changed) => {
   state.settings = settings;
